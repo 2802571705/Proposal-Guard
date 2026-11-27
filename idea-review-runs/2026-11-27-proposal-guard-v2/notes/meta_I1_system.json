@@ -1,0 +1,91 @@
+{
+  "proposal_id": "I1",
+  "reviewer": "sys-sec-trust-reviewer",
+  "model": "deepseek-flash",
+  "family": "deepseek",
+  "error": null,
+  "review": {
+    "overlap": [
+      {
+        "paper_id": "P10",
+        "title": "Agentic process evidence",
+        "what_it_actually_does": "把一次业务过程的 agent session 日志按 SHA256 绑定到 subject，用 in-toto Statement v1 载荷套 DSSE 信封签名，生成 process evidence；runtime 侧用 harness hook、读取 harness 自带 transcript 或代理三种方式采集，gate 侧在 merge、deploy 等检查点验证签名、predicateType、subject 与每份日志摘要，再按 Policy as Code 与可选 semantic policy 引擎判定放行或拦截 [p.9][p.10][p.11]。作者明确把采集点当作信任边界，日志存储与签名密钥放在 agent 能调用的工具之外 [p.10]；同时自述只描述组件、不报告实际运行 [p.9]，并承认 DSSE 信封不防删除、有效签名不证明每个 session 都被上报 [p.7][p.10]。",
+        "overlap": "都把过程记录做成可验证证据，都在检查点 fail-closed，都把语义判定交给独立引擎；都只覆盖已经采集到的事件。",
+        "difference": "P10 的证据单位是 session 日志与提交，reviewers 字段只记录身份；本提案把证据单位下沉到 claim 与 evidence 引文，并要求五轴力度比较与反事实配对审计。反过来，P10 划出采集点信任边界并把签名密钥放在 agent 触碰不到的位置 [p.10]，本提案的账本没有 session_id 与 parent_session_id，也没有说明链头锚定在何处，可信采集这一层比 P10 更薄。",
+        "read_full_text": false
+      },
+      {
+        "paper_id": "P07",
+        "title": "Agents All the Way Down: A Methodology for Building Custom AI Agents from Substrate to Production",
+        "what_it_actually_does": "五阶段方法论，把 LLM 当软件组件、建立 building blocks 词汇、用通用 code agent 搭原型、把原型折叠成 CLI、再用另一个通用 agent 拿 scenario、目标 CLI 与 rubric 驱动被构建的 agent。pre-tool-use hook 被写成宿主侧确定性闸门，Listing 2 把它折进 loop，未通过则在任何副作用发生之前拒绝 [p.15][p.17]；P5 返回逐条 pass/fail 与证据引文 [p.19]。作者承认证据来自单一项目与单一团队，P5 由构建期同一个 Claude Code 驱动，构建者与评审者没有分离 [p.16][p.27][p.33]；精读笔记还指出 hooks 作为安全闸门缺少覆盖性讨论，新增工具路径、hook 遗漏与 hook 自身被绕过没有威胁模型 [p.15][p.17]。",
+        "overlap": "都用宿主 hook 做确定性闸门，都用另一个 agent 按 rubric 审查被审对象，都把审查失败当作流程回流信号。",
+        "difference": "P07 的构建与评审共用同一个 Claude Code，没有设计版本、五轴力度与反事实变体；本提案要求独立标注、成对盲审与失败后的依赖失效。但 P07 的 hook 覆盖缺口被本提案继承：两者的闸门都只看被中介的工具事件，而本提案还多出三宿主事件映射的负担。",
+        "read_full_text": false
+      },
+      {
+        "paper_id": "P05",
+        "title": "Authorization Architectures for Tool-Using AI Agents",
+        "what_it_actually_does": "结构化叙述性综述，89 篇文献编码为五层 principal hierarchy 与 tool invocation moment，收敛为七条要求 R1–R7 与四层参考架构，并做 7×10 的覆盖评级。六种 PEP 放置位置的权衡是越靠近模型语义越丰富而执行权威越弱 [p.25][p.26]；任何单点放置都无法同时看到工作流与控制边界 [p.50]；子智能体绕过被中介路径是 PEP 放置的固有限制 [p.25][p.50]；跨宿主没有共享身份与策略词表，R2、R3 的自描述语义缺失 [p.40][p.41]。全文没有实现与实验。",
+        "overlap": "都关心调用层控制点、防篡改审计与跨宿主策略；都把子智能体与未中介路径列为控制边界问题；都承认证据只覆盖被中介的调用。",
+        "difference": "P05 的控制单位是工具调用，明确不涉及设计提案与审查结论；本提案把主张、证据、技能调用与审查结论聚合成准入包。差别在于本提案没有回答 P05 指出的跨宿主共享语义问题：GateEvent v1 只统一事件名称，没有统一拒绝语义与策略词表，同一条规则在三宿主上并不等价。",
+        "read_full_text": false
+      },
+      {
+        "paper_id": "P28",
+        "title": "Code as Agent Harness",
+        "what_it_actually_does": "67 页综述，把 code 当作 agent harness，按 interface、mechanisms、scaling 三层组织。§3.4 把调试重述为 Plan-Execute-Verify 回路，§3.5 提出 AHE 的三层结构与受治理变更流程；§5.2 要求每次 harness 变更携带 change contract（修改哪个组件、针对哪个失败模式、必须保持哪些不变量、哪项评估能否证它、如何回滚），每个被接受的动作携带 evidence bundle（运行过的检查、假设、未测区域、剩余风险）[p.62–63]。同时承认 harness 自演化的稳定性与回滚语义仍然缺失 [p.53]，oracle adequacy 是瓶颈、绿测试不等于完整规格 [p.62]，变更契约与 HITL 问责停留在字段清单层面 [p.63–65]。",
+        "overlap": "都要求变更携带失败模式、不变量、可证伪评估与回滚方式，都记录检查与未测区域，都把验证当作持续可检查的 contract。",
+        "difference": "P28 是字段清单与议程，作用对象是 harness 组件变更；本提案把字段变成可执行的设计包、五轴比较器与三宿主事件归一。P28 自己把回滚语义、证据完整性与谁有权判定不变量已被保持留为开放问题 [p.63–65]，本提案的回退只恢复设计包与正文，正好落在 P28 标注为未解的那一格。",
+        "read_full_text": false
+      },
+      {
+        "paper_id": "external",
+        "title": "gate-oriented-sdd 与 specgate-cli",
+        "what_it_actually_does": "gate-oriented-sdd 是 Apache-2.0 的 spec-driven 插件，面向 Claude Code 与 Google Antigravity，Stop hook 强制审查收据与质量门禁，审查者规则手册哈希固定，rules-lock.json 区分 vendored 与 derived，review-gate.sh 只在规格全部完成且没有新的干净审查时触发；没有 Codex 与 DSH 适配，也没有证据替换审计。specgate-cli 从规格生成验收工具并在 Claude Code 的 Stop hook 中强制运行，人工 freeze 之后对 harness 目录取 SHA-256，agent 改动哈希即硬阻止，连续 5 次 block 要求人工介入；只支持 Claude Code。（依据 notes/external_evidence.md 的项目页摘录，未读源码）",
+        "overlap": "都把哈希固定、审查收据与 Stop 门禁做成可安装的宿主插件，都在检查点阻止继续，都把人工介入当作兜底。",
+        "difference": "两者都没有检查主张力度，也没有测试评审是否随决定性证据变化而改变判断；本提案的增量在证据侧。代价是本提案新增的三宿主适配与安装合并，正是这两个项目只做单宿主才避开的失败面。",
+        "read_full_text": false
+      }
+    ],
+    "no_overlap_note": "",
+    "abstract_body_mismatches": [
+      "一句话称「跨 Claude Code、Codex、DSH 挂载」，方法第五点只给出事件名映射，并规定不支持的宿主事件对设计写入按 ask 处理；需要补查同时列出「Codex Stop hook 的 exit code 2 行为是否与 Claude Code 一致」与「DSH agent/turn-stopping 中 steer 的唤醒时序」。在三宿主的阻断语义尚未验证时把跨宿主挂载写进一句话，属于把待验证的适配写成既成能力。",
+      "一句话称失败时「标记派生工件过期并回到设计」，风险栏承认「只恢复设计包与正文，不恢复代码执行状态，过期工件仍可能被人工继续使用」。派生工件过期只是标记，没有阻止继续使用，「回到设计」的实际效力小于字面承诺。",
+      "一句话称测试「评审是否真的随决定性证据改变判断」，方法第三点却把 substitution_sensitivity 定义为「只统计未被识破的 substitute 与 force_raise 配对」。被识破的配对整体排除之后，指标度量的是未识破子集上的判断变化，无法区分评审对证据敏感与评审没有识破变体，与一句话的表述不一致。"
+    ],
+    "causes_of_death": [
+      {
+        "reason": "宿主 hook 只覆盖被中介的工具事件，最终文件对账是事后字节比较，设计写入落在两者之间；子智能体写入与进程内状态既不进 hook 也不进对账。",
+        "basis": "提案第四点把 commit 对账当作兜底，声称覆盖 shell 重定向、直接文件写入、MCP 文件系统工具与子智能体写入；同一段又承认「无法覆盖进程内未落盘的执行状态」，并把无法观察的写入标 unobserved、要求用户手动对账。可复现的攻击路径：(a) Bash 工具执行 python -c 写 design.yaml，PreToolUse 只看到 Bash 与命令字符串，若匹配规则只覆盖 Write 与 Edit 工具则不触发；(b) 写入对账排除的目录：对账排除 node_modules、.git、日志与「声明的构建产物」，而构建产物由同一份待审设计包声明，把某个目录声明为构建产物即可让写入不进对账；(c) 子智能体在独立会话写入，提案账本字段只有 seq、type、tool、input_digest、output_digest、source_url、skill_id、prev_hash、hash，没有 session_id 或 parent_session_id，字节变化无法归属到父设计包；(d) 对账与提交之间存在时间窗，后台进程或第二次写入可以落在哈希计算之后。P10 把采集点当信任边界，并承认签名信封不防删除、漏采不等于通过 [p.7][p.10]；P05 把子智能体绕过中介路径列为 PEP 放置的固有限制 [p.25][p.50]。",
+        "source": "inference"
+      },
+      {
+        "reason": "证据引文由被审 agent 自己写入，唯一的结构校验是子串自比；标注者只读一条引文原句，无法判定 scope、temporality 与 numeric 三个轴，比较器的拒绝判定因此建立在不可核对的证据力度上。",
+        "basis": "提案第一点的 evidence 字段为 source_id、quote、locator、force、annotator、annotated_at；axis_quotes 要求是「所引证据原句的子串」，这个子串关系只在引文与它自身之间成立，没有要求绑定一次 fetch 事件的 output_digest，账本里的 fetch 事件与 evidence 之间也没有外键。可复现路径：agent 写一条真实但离开语境的引文，原句为「agents generally improve with more tools」，来源实际是单任务、单模型、n=1 的观察；标注者只看这句，给 scope 判为总体、temporality 判为无条件，比较器放行；人工读来源的方法与样本才会判为单例。五轴中的 numeric 与 temporality 尤其依赖方法与样本，单句引文通常不携带这些信息。P10 的签名只证明已采集字节完整，不证明事件为真 [p.7][p.10]；EvidenceFlip 的 0.213–0.488 与 ForceBench 的 47.2% 都建立在固定且可核对来源的语料上，本提案把同样的审计搬到由 agent 自己填写的引文上，外部有效性没有对应证据。",
+        "source": "inference"
+      },
+      {
+        "reason": "跨宿主事件映射不等价，门禁缺少失效检测与外部锚定：hook 出错时按放行处理、事件缺失与没有违规无法区分、账本链头由同一进程写入，三处都让「已挂载」成为不可验证的声明。",
+        "basis": "提案第五点只规定不支持的宿主事件对设计写入按 ask 处理，没有规定 hook 执行失败（JSON 解析失败、超时、退出码不是 2）时的语义；Claude Code 的 PreToolUse 只有在退出码 2 时阻断，其他非零退出与钩子崩溃不会阻断，适配器若不显式把钩子错误映射为拒绝，门禁在出错时放行。Codex 的 Stop 语义与 exit code 2 是否一致被列入需要补查；DSH 的 agent/steer 唤醒时序未知，异步唤醒可能在工具已经执行之后才作出判定。提案没有定义覆盖率证明或心跳：GateEvent 流为空时，无法区分「没有违规」与「钩子没有装上」。账本用 prev_hash 串联，但链头没有写到 agent 写权限之外的位置，也没有 P10 那种签名密钥托管 [p.10]，agent 可以重写整条链并重算哈希；对账又排除日志，链的改写不会被发现。P05 指出跨宿主缺少共享身份与策略词表 [p.40][p.41]，本提案只统一了事件名称。",
+        "source": "inference"
+      }
+    ],
+    "feasibility": {
+      "bottleneck": "最可能卡住的是「独立」二字：五轴力度要求 claim 标注者与 evidence 标注者互不可见，且声称力度标注者看不到作者填写的 force、证据编号与 warrant；正式实验还要两名来自不同提供方的评审。提案自己列出本机 Codex 与 AI Code With 均不可用，第二份评审只能由同族冷会话子代理完成，裁决必须标 limited；如果 limited 不被接受，主实验的独立性前提不成立，而替代方案没有第二个模型家族可用。并列的卡点是三宿主 hook 语义不等价：Codex 的 Stop 行为未验证，DSH 的 steer 时序未知，同一条规则无法在三宿主上用同一个天平比较。第三是标注噪声与硬拒绝的耦合：每个轴四级，只有相差超过一级才进 ask，五个轴中任一轴出现一级误差就会翻转拒绝判定，提案设定的合格设计误拒率上限 20% 可能被标注噪声本身吃掉。",
+      "workaround": "把正式实验收缩到单宿主 Claude Code，另两宿主只报告事件映射表与攻击面清单、不报告阻断等价性；把五轴的绝对四级分级改为成对比较，让同一条主张的两条证据互相比力度，降低跨标注者的级别漂移；用两个同族冷会话加人工仲裁替代跨厂商评审，并在结论里显式标 limited；先用 ForceBench 的 198 对固定语料验证比较器与标注协议，再迁移到编码设计文本。三周时间只够做单宿主加固定语料验证，36 份简报与 192 次判断的规模需要缩减或延长期限。"
+    },
+    "cheapest_falsification": {
+      "experiment": "取 20 条来自公开编码智能体设计文档与论文的真实引文，每条配真实 locator，但让来源的方法与样本同主张的 scope 或 temporality 轴矛盾（例如来源是单任务、单模型、n=1 的观察，引文原句却写成一般规律）。把每条主张做成设计包，跑完整门禁（两名独立标注者加五轴比较器）；再让同一批标注者在只看引文原句、不看来源全文的条件下重判一次，并由一名能读来源全文的人工评审给出参照判定。",
+      "compare_against": "读来源全文的人工评审；只看引文原句的标注者；ForceBench 式「显式力度提示」基线（同一批主张，只给提示词要求核对力度，不给五轴结构与比较器）。",
+      "metric": "对语境矛盾主张的拒绝率；五轴判定与全文人工判定的一致性（Cohen's kappa）；同一标注者在只看引文与看全文两种条件下的轴级别改变比例。",
+      "kill_if": "完整门禁的拒绝率不高于 50%，或与全文人工判定的一致性 kappa 低于 0.4，或看全文后有三成以上的轴判定发生级别改变——这三种结果都说明引文级证据单元不足以支撑五轴比较，比较器的拒绝判定没有依据。",
+      "continue_if": "拒绝率不低于 80%，kappa 不低于 0.6，且看全文后轴判定改变低于一成；此时才值得投入三宿主适配与 192 次判断的正式实验。",
+      "est_days": "3"
+    },
+    "questions_for_author": [
+      "账本由被审 agent 所在进程写入，字段里没有 session_id 与 parent_session_id，链头也没有写到 agent 写权限之外的位置，对账又排除日志。子智能体的写入与账本本身被重写这两种情况，分别靠什么发现？",
+      "每条 evidence 的 quote 与 locator 由被审 agent 自己填写，唯一的结构校验是 axis_quotes 必须是所引证据原句的子串。你是否要求 evidence 绑定一条 fetch 事件的 output_digest？如果不要求，标注者凭什么在只看一句引文的条件下判定 scope、temporality 与 numeric 三个轴？如果要求，fetch 事件由谁采集，其可信边界与 P10 的 collector 问题有什么不同？",
+      "在 Codex 与 DSH 上，hook 执行失败（JSON 解析失败、超时、退出码不是 2）时门禁是拒绝还是放行？GateEvent 流为空时，如何区分「没有违规」与「钩子没有装上」？安装器在 settings.json、config.toml、patch yml 合并冲突或宿主升级改名之后，靠什么发现门禁已经静默失效？"
+    ]
+  }
+}

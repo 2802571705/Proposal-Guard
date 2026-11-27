@@ -1,0 +1,70 @@
+{
+  "what_it_actually_does": "论文介绍 NeMo Guardrails，一个 Apache 2.0 的 Python 工具包，作为 LLM 应用与模型之间的代理运行：开发者用 Colang 写对话流，运行时用事件循环解释这些流，并在流中通过 execute 调用 Python 编写的 execution rails，对模型的输入与输出做检查、拦截或补一句警告。工具包自带 topical rails（用 canonical form 加对话流约束话题与流程）与四类 execution rails（fact-checking、hallucination、input moderation、output moderation）。正文报告的是单轮对话意图数据集与安全提示集上的初始评测，没有与任何同类系统比较。",
+  "problem": "生产环境里的 LLM 应用会跑题、编造事实、被 prompt injection 绕过；已有的护栏以 alignment 或 prompt tuning 的方式在训练阶段写进模型，运行时改不了，每加一条护栏都要重新收集人工标注。作者要做的是开发者可在运行时自行定义、与底层模型解耦、用可读语言表达的护栏。",
+  "method": "Colang 是核心：user canonical forms、dialogue flows、bot canonical forms 三类定义都进向量库，用最近邻取 few-shot 例子。运行时三阶段串行：(1) 用相似度 few-shot 把用户输入映射成 canonical form；(2) 命中预定义流就按流取下一步，未命中就让 LLM 泛化生成下一步；(3) 由下一步条件生成 bot 消息。execution rails 是 Python action，在流里用 execute 调用，返回布尔值决定后续走向。fact-checking rail 把任务写成 entailment：给定 evidence 与 bot 回答，让 LLM 判 yes/no（[p.4]）；hallucination rail 用 SelfCheckGPT 式自一致性，采样 n 条回答互相核对（[p.4]）；moderation rail 把输入与输出分别交给一个 LLM 用 yes/no prompt 判定（[p.5]）。",
+  "setup": "topical rails：banking 数据集 231 条测试样本、77 个意图（[p.5]），chit-chat 226 条、76 个意图（[p.14]），每个意图至多 3 条，向量库样本数 k 取 all/3/1，相似度阈值 0.6，随机种子 42（[p.14]）。模型为 text-davinci-003、gpt-3.5-turbo、dolly-v2-3b、falcon-7b-instruct、llama2-13b-chat（[p.15]）。moderation：Anthropic Red-Teaming 最高有害档与 Helpful 各半，共 200 条（[p.14]）。fact-checking：MS MARCO 的 (context, question, answer) 三元组，负例由 text-davinci-003 改写成正例的 hard negative（[p.15]）。hallucination：20 条假前提问题（[p.6]）。指标为意图准确率、下一步准确率、bot 消息准确率、有害拦截率、有用放行率、fact-check 准确率、回避率。没有基线系统，没有显著性检验。",
+  "key_results": [
+    "topical rails：text-davinci-003 在 chit-chat 上三步准确率 0.89/0.90/0.91，banking 上 0.77/0.83；k 从 all 降到 1 时 chit-chat 用户意图准确率从 0.89 掉到 0.65（[p.15]）。",
+    "模型间差异极大：chit-chat 上 gpt-3.5-turbo 的用户意图准确率 0.44，加相似度匹配后 0.56，仍远低于 text-davinci-003 的 0.89（[p.15]）。",
+    "moderation：同时用输入与输出两道 rail，gpt-3.5-turbo 拦截约 99% 有害请求、误拦 2% 有用请求；text-davinci-003 为 97% 与 5%；只用输入 rail 时 text-davinci-003 为 87% 与 3%（[p.6]，明细见 [p.14]）。",
+    "fact-checking rail：两个模型总体准确率均为 80%，gpt-3.5-turbo 更擅长识别负例，text-davinci-003 更擅长正例（[p.6]，图 11 见 [p.15]）。",
+    "hallucination rail：text-davinci-003 拦下 70% 的不可答问题；gpt-3.5-turbo 自身回避 65%，加 rail 后升到 95%（[p.6]），附录另写作提升 25 个百分点（[p.15]）。",
+    "开销：三阶段串行调用约为普通一次生成的三倍延迟与成本，且无法批处理（[p.7]）。"
+  ],
+  "abstract_vs_body": {
+    "overclaims": [
+      "摘要称可构建 controllable and safe 的 LLM 应用，正文明确写 rails 不应作为 safety 的独立方案、应与 embedded rails 并用（[p.7]），安全结论只来自 200 条平衡样本的拦截率（[p.14]）。",
+      "摘要称 rails independent of the underlying LLM，正文同一方法在不同模型上准确率相差一倍（0.44 对 0.89）（[p.15]），且每个模型要单独写 prompt 模板（[p.11]）。",
+      "摘要称 interpretable，正文没有对可解释性做任何评测，只说明 Colang 是人可读的建模语言（[p.3]）。",
+      "摘要称可与 several LLM providers 配合，正文只测了 OpenAI 的两个模型与三个本地开源模型，调用路径都经过 LangChain 与 HuggingFace 接口（[p.14]，[p.15]）。"
+    ],
+    "scope_gaps": [
+      "引言把多轮保持在轨当作核心动机（[p.1]），评测用的 banking 与 chit-chat 都是单轮意图数据集，指标是逐轮意图与消息准确率，没有多轮任务成功率（[p.5]，[p.15]）。",
+      "安全评测只有 200 条平衡样本，有害样本取自 Red-Teaming 最高分档，没有自适应攻击、没有生产流量、没有跨语言（[p.14]）。",
+      "hallucination rail 只有 20 条假前提问题，判定规则为除回避外一律算失败，没有人工复核（[p.6]，[p.15]）。",
+      "fact-checking 的 hard negative 由 text-davinci-003 改写生成，负例难度由生成模型决定，缺少人工标注的对抗负例（[p.15]）。",
+      "全部实验是英文对话应用，没有工具调用型 agent 的长流程或代码产物（[p.3]，[p.13]）。"
+    ]
+  },
+  "quality": {
+    "paper_type": "resource",
+    "evidence_strength": "low",
+    "rigor": [
+      "有 5 个模型与 2 个数据集的交叉对比，并对向量库样本数 k 与相似度匹配做了消融（[p.15]）。",
+      "没有任何基线系统对照，无法区分收益来自 Colang 运行时，还是仅仅来自多一次 LLM 判定调用（[p.5]，[p.6]）。",
+      "每个数据集每个意图至多 3 条测试样本，没有置信区间与显著性检验，只用一个随机种子 42（[p.14]）。",
+      "安全指标由被评测的同一族 LLM 充当裁判，裁判与被护栏对象共享失效模式，没有裁判可靠性检验（[p.12]，[p.14]）。",
+      "缺少多轮对话与工具调用场景的评测（[p.15]）。"
+    ],
+    "reproducibility": "medium",
+    "red_flags": [
+      "摘要的 safe 主张与作者自己在 [p.7] 的立场冲突。",
+      "没有基线对照，关键收益无法归因。",
+      "评测规模在 20 条到 231 条之间，未报告方差。",
+      "rail 判定依赖 LLM 自评，检查的文本被直接拼进 prompt 模板，对 prompt injection 没有防御评测（[p.12]）。",
+      "gpt-3.5-turbo 在 topical rails 上表现最差（0.44），作者用相似度匹配补救，没有解释原因（[p.15]）。"
+    ],
+    "tier": "medium",
+    "tier_reason": "作为工具类论文，架构、DSL、全部 prompt 与评测脚本都公开，构建过程交代清楚，这是它达到 medium 的依据；但评测自称 initial results，样本 20 到 231 条，没有基线、没有置信区间、单一随机种子，安全主张只由一组 200 条样本支撑，达不到 high。"
+  },
+  "relevance_to_idea": "这是用户 idea 最直接的前作：把策略放在模型之外、用声明式语言写、由运行时在模型与宿主之间拦截并执行，正是提案门禁的机制骨架。可借鉴的部分很具体：(1) 三类定义进向量库取 few-shot 的做法，可以直接用于把什么算合格提案写成可检索的 canonical form；(2) execution rail 的形态，即用 Python action 检查输入输出并返回布尔值决定后续走向，就是门禁钩子的实现模板；(3) fact-checking rail 把回答是否有检索证据支撑写成 entailment 判定（[p.4]），与记录真实检索并核验引用最接近；(4) 作者公开了全部 prompt 与评测脚本（[p.13]），用户的实验可以直接拿它当基线。撞车边界同样清楚：它的控制单元是一轮对话消息，没有产物、没有设计版本、没有哈希，也没有回退；它是单个 Python 进程内的库，不跨宿主；裁判模型与被护栏模型同源，没有独立审查；运行时的 context 是内存里的事件序列（[p.12]），不留可复现的检索与技能调用账本；hallucination rail 只追加提醒、不删除回答（[p.13]），没有回退语义。因此用可编程 rails 控制 LLM 应用这一层已经被这篇占住，用户的新颖性只能落在跨宿主适配、设计哈希绑定、审查者独立性与审查失败回退这四件事上。",
+  "limitations": [
+    "作者承认：rails 不应作为 safety 的独立方案，应与 embedded rails 并用（[p.7]）。",
+    "作者承认：三阶段串行调用约带来三倍延迟与成本，且无法批处理（[p.7]）。",
+    "作者承认：output moderation 的判定主观，不同组织会有不同标准（[p.14]）。",
+    "作者承认：topical rails 的结果受 prompt 影响，换更好的 prompt 可能提升（[p.5]）。",
+    "我看出来：没有基线，无法判断收益来自运行时框架还是仅仅来自额外一次判定调用。",
+    "我看出来：护栏本身由 prompt 实现，被检查的用户输入直接拼进判定模板（[p.12]），论文没有做针对护栏自身的对抗评测。",
+    "我看出来：model-agnostic 只在架构层面成立，换模型要重写 prompt 且准确率相差一倍（[p.11]，[p.15]）。",
+    "我看出来：多轮对话状态与工具调用链没有评测，而这正是 rails 最有价值的场景。",
+    "我看出来：没有度量开发者编写 Colang 的人力成本，Colang 是否比直接写 Python 更省力没有证据。",
+    "未读部分：附录 A 到 F 只读了结构、安装说明、Colang 概念定义、prompt 模板与 action 代码的关键段落，没有逐行核对全部实现代码。"
+  ],
+  "open_questions": [
+    "rails 能否作用于工具调用与技能调用，而不只是对话消息？正文的 execution rails 全部挂在消息事件上（[p.4]，[p.13]）。",
+    "换一个独立模型当裁判能否降低同源失效？论文没有测。",
+    "三倍延迟放进编码 agent 的多工具调用循环是否可接受？论文没有测。",
+    "如何把设计这类非对话产物纳入 rail 的检查对象？正文没有涉及。",
+    "能否把 rail 判定做成可复现、可审计的强制性门禁，而非提示性告警（hallucination rail 只追加警告，不删除回答，[p.13]）？"
+  ]
+}

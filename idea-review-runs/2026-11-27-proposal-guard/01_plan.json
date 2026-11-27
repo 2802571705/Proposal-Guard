@@ -1,0 +1,20 @@
+{
+  "restated_idea": "为 Claude Code、Codex 与 DSH 这类编码智能体增加一个运行时门禁，在提出方案之前留下真实的联网检索与技能调用记录，把设计版本与独立审查结论绑定，并在审查失败时强制回到设计阶段。",
+  "field": "AI agent infrastructure and research automation",
+  "core_concepts": [
+    "coding agent hooks",
+    "workflow enforcement",
+    "provenance ledger",
+    "research proposal review",
+    "cross-host plugin"
+  ],
+  "search_queries": [
+    "runtime guardrails for LLM coding agents",
+    "agent hook framework cross-platform",
+    "agent workflow enforcement evidence ledger",
+    "research proposal generation LLM evaluation",
+    "AI agent provenance audit trail tool calls",
+    "multi-agent coding assistant plugin architecture",
+    "scientific idea novelty assessment automation"
+  ]
+}

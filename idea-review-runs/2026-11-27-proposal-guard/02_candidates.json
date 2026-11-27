@@ -1,0 +1,936 @@
+[
+  {
+    "paper_id": "P01",
+    "title": "NeMo Guardrails: A Toolkit for Controllable and Safe LLM Applications with Programmable Rails",
+    "authors": [
+      "Traian Eugen Rebedea",
+      "Razvan Dinu",
+      "Makesh Narsimhan Sreedhar",
+      "Christopher Parisien",
+      "Cohen, Jonathan"
+    ],
+    "year": 2023,
+    "venue": "Conference on Empirical Methods in Natural Language Processing: System Demonstrations (EMNLP)",
+    "peer_reviewed": true,
+    "citation_count": 496,
+    "abstract": "NeMo Guardrails is an open-source toolkit for easily adding programmable guardrails to LLM-based conversational systems. Guardrails (or rails for short) are a specific way of controlling the output of an LLM, such as not talking about topics considered harmful, following a predefined dialogue path, using a particular language style, and more. There are several mechanisms that allow LLM providers and developers to add guardrails that are embedded into a specific model at training, e.g. using model alignment. Using a runtime inspired from dialogue management, NeMo Guardrails provides a different approach by allowing developers to add programmable rails to LLM applications - these are user-defined, independent of the underlying LLM, and interpretable. Our initial results show that the proposed approach can be used with several LLM providers to develop controllable and safe LLM applications using programmable rails.",
+    "doi": "10.48550/arxiv.2310.10501",
+    "arxiv_id": "2310.10501",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4387725416",
+    "url": "https://doi.org/10.48550/arxiv.2310.10501",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2310.10501",
+      "https://aclanthology.org/2023.emnlp-demo.40.pdf"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 2,
+    "local_path": null
+  },
+  {
+    "paper_id": "P02",
+    "title": "Artificial Intelligence and Management: The Automation-Augmentation Paradox",
+    "authors": [
+      "Sebastian Raisch",
+      "Sebastian Maximillian Krakowski"
+    ],
+    "year": 2020,
+    "venue": "Academy of Management Review",
+    "peer_reviewed": true,
+    "citation_count": 5029,
+    "abstract": "Taking three recent business books on artificial intelligence (AI) as a starting point, we explore the automation and augmentation concepts in the management domain. Whereas automation implies that machines take over a human task, augmentation means that humans collaborate closely with machines to perform a task. Taking a normative stance, the three books advise organizations to prioritize augmentation, which they relate to superior performance. Using a more comprehensive paradox theory perspective, we argue that, in the management domain, augmentation cannot be neatly separated from automation. These dual AI applications are interdependent across time and space, creating a paradoxical tension. Overemphasizing either augmentation or automation fuels reinforcing cycles with negative organizational and societal outcomes. However, if organizations adopt a broader perspective comprising both automation and augmentation, they could deal with the tension and achieve complementarities that benefit business and society. Drawing on our insights, we conclude that management scholars need to be involved in research on the use of AI in organizations. We also argue that a substantial change is required in how AI research is currently conducted in order to develop meaningful theory and to provide practice with sound advice.",
+    "doi": "10.5465/amr.2018.0072",
+    "arxiv_id": null,
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W3005778784",
+    "url": "https://doi.org/10.5465/amr.2018.0072",
+    "pdf_urls": [
+      "https://journals.aom.org/doi/full/10.5465/amr.2018.0072"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P03",
+    "title": "MetaGPT: Meta Programming for A Multi-Agent Collaborative Framework",
+    "authors": [
+      "Sirui Hong",
+      "Zhuge, Mingchen",
+      "Chen, Jiaqi",
+      "Xiawu Zheng",
+      "Yuheng Cheng",
+      "Ceyao Zhang",
+      "Jinlin Wang",
+      "Zili Wang",
+      "Steven Ka Shing Yau",
+      "Zijuan Lin",
+      "Liyang Zhou",
+      "Chenyu Ran"
+    ],
+    "year": 2024,
+    "venue": "International Conference on Learning Representations",
+    "peer_reviewed": true,
+    "citation_count": 4387,
+    "abstract": "Remarkable progress has been made on automated problem solving through societies of agents based on large language models (LLMs). Existing LLM-based multi-agent systems can already solve simple dialogue tasks. Solutions to more complex tasks, however, are complicated through logic inconsistencies due to cascading hallucinations caused by naively chaining LLMs. Here we introduce MetaGPT, an innovative meta-programming framework incorporating efficient human workflows into LLM-based multi-agent collaborations. MetaGPT encodes Standardized Operating Procedures (SOPs) into prompt sequences for more streamlined workflows, thus allowing agents with human-like domain expertise to verify intermediate results and reduce errors. MetaGPT utilizes an assembly line paradigm to assign diverse roles to various agents, efficiently breaking down complex tasks into subtasks involving many agents working together. On collaborative software engineering benchmarks, MetaGPT generates more coherent solutions than previous chat-based multi-agent systems. Our project can be found at https://github.com/geekan/MetaGPT",
+    "doi": "10.48550/arxiv.2308.00352",
+    "arxiv_id": "2308.00352",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4385963839",
+    "url": "https://doi.org/10.48550/arxiv.2308.00352",
+    "pdf_urls": [
+      "https://proceedings.iclr.cc/paper_files/paper/2024/file/6507b115562bb0a305f1958ccc87355a-Paper-Conference.pdf",
+      "https://arxiv.org/pdf/2308.00352"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P04",
+    "title": "AgentBench: Evaluating LLMs as Agents",
+    "authors": [
+      "Xiao Liu",
+      "Hao Yu",
+      "Hanchen Zhang",
+      "Yifan Xu",
+      "Xuanyu Lei",
+      "Hanyu Lai",
+      "Gu, Yu",
+      "Hangliang Ding",
+      "Kaiwen Men",
+      "Kejuan Yang",
+      "Shudan Zhang",
+      "Xiang Zheng Deng"
+    ],
+    "year": 2024,
+    "venue": "International Conference on Learning Representations",
+    "peer_reviewed": true,
+    "citation_count": 3064,
+    "abstract": "The potential of Large Language Model (LLM) as agents has been widely acknowledged recently. Thus, there is an urgent need to quantitatively \\textit{evaluate LLMs as agents} on challenging tasks in interactive environments. We present AgentBench, a multi-dimensional benchmark that consists of 8 distinct environments to assess LLM-as-Agent's reasoning and decision-making abilities. Our extensive test over \\num API-based and open-sourced (OSS) LLMs shows that, while top commercial LLMs present a strong ability of acting as agents in complex environments, there is a significant disparity in performance between them and many OSS competitors that are no larger than 70B. We identify the typical reasons of failures in environments and LLMs, showing that poor long-term reasoning, decision-making, and instruction following abilities are the main obstacles for developing usable LLM agents. Improving instruction following and training on high quality multi-round alignment data could improve agent performance. And different from existing assumptions, training on code present ambivalent impacts on different agent tasks. Datasets, environments, and an integrated evaluation package for AgentBench are released at https://github.com/THUDM/AgentBench.",
+    "doi": "10.48550/arxiv.2308.03688",
+    "arxiv_id": "2308.03688",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4385682136",
+    "url": "https://doi.org/10.48550/arxiv.2308.03688",
+    "pdf_urls": [
+      "https://proceedings.iclr.cc/paper_files/paper/2024/file/e9df36b21ff4ee211a8b71ee8b7e9f57-Paper-Conference.pdf",
+      "https://arxiv.org/pdf/2308.03688"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P05",
+    "title": "Authorization Architectures for Tool-Using AI Agents",
+    "authors": [
+      "Rakesh Kumar Surapani",
+      "Pradeep Kumar Dolabehera Kakitapelli",
+      "Arun Morampudi",
+      "Praveena Padi"
+    ],
+    "year": 2026,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 6,
+    "abstract": "Tool-using artificial intelligence (AI) agents, systems that autonomously invoke application programming interfaces (APIs), databases, browsers, and inter-agent protocols such as the Model Context Protocol (MCP), are becoming production infrastructure. Yet the security model governing when an agent is authorized to act on a human's behalf remains underdeveloped. Trustworthy human-AI systems require that every consequential agent action be traceable to a human principal, bounded by what that human actually delegated, and contestable after the fact; few documented deployments satisfy all three properties reliably and end to end. Existing literature addresses fragments of this problem in isolation, credential management for non-human identities, classical access control models, prompt injection, and audit trails, while giving little attention to the authorization decision point itself, the moment a tool invocation occurs, and mechanisms that make that decision correct, enforceable, and accountable. This review introduces a principal hierarchy spanning human user, operator/deployer, orchestrator agent, sub-agent, and tool endpoint as an organizing framework, and examines five interdependent layers: agent identity and credential lifecycle; delegation and scope propagation across multi-hop chains; runtime enforcement and just-in-time authorization at policy enforcement points (PEPs); prompt injection as an authorization bypass that breaks the principal hierarchy; and auditability, provenance, and non-repudiation. Drawing on a structured narrative review of 89 primary sources screened from approximately 180 candidates published between 2023 and 2026, we propose seven structural requirements, derive a four-layer reference architecture, apply the requirements to three deployable reference configurations, and identify runtime enforcement and aggregation bounds as the principal unresolved gaps.",
+    "doi": "10.2139/ssrn.7661518",
+    "arxiv_id": "2609.15906",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7213293685",
+    "url": "https://arxiv.org/abs/2609.15906",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2609.15906"
+    ],
+    "sources": [
+      "arxiv",
+      "openalex"
+    ],
+    "query_hits": 2,
+    "local_path": null
+  },
+  {
+    "paper_id": "P06",
+    "title": "Automation-Exploit: A Multi-Agent LLM Framework for Adaptive Offensive Security with Digital Twin-Based Risk-Mitigated Exploitation",
+    "authors": [
+      "Biagio Andreucci",
+      "Arcangelo Castiglione"
+    ],
+    "year": 2026,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 4,
+    "abstract": "The offensive security landscape is highly fragmented: enterprise platforms avoid memory-corruption vulnerabilities due to Denial of Service (DoS) risks, Automatic Exploit Generation (AEG) systems suffer from semantic blindness, and Large Language Model (LLM) agents face safety alignment filters and \"Live Fire\" execution hazards. We introduce Automation-Exploit, a fully autonomous Multi-Agent System (MAS) framework designed for adaptive offensive security in complex black-box scenarios. It bridges the abstraction gap between reconnaissance and exploitation by autonomously exfiltrating executables and contextual intelligence across multiple protocols, using this data to fuel both logical and binary attack chains. The framework introduces an adaptive safety architecture to mitigate DoS risks. While it natively resolves logical and web-based vulnerabilities, it employs a conditional isomorphic validation for high-risk memory-corruption flaws: if the target binary is successfully exfiltrated, it dynamically instantiates a cross-platform digital twin. By enforcing strict state synchronization, including libc alignment and runtime file descriptor hooking, potentially destructive payloads are iteratively debugged in an isolated replica. This enables a highly risk-mitigated \"one-shot\" execution on the physical target. Empirical evaluations across eight scenarios, including undocumented zero-day environments to rule out LLM data contamination, validate the framework's architectural resilience, demonstrating its ability to prevent \"live fire\" crashes and execute risk-mitigated compromises on actual targets.",
+    "doi": "10.48550/arxiv.2604.22427",
+    "arxiv_id": "2604.22427",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7155960732",
+    "url": "https://arxiv.org/abs/2604.22427",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2604.22427"
+    ],
+    "sources": [
+      "arxiv",
+      "openalex"
+    ],
+    "query_hits": 2,
+    "local_path": null
+  },
+  {
+    "paper_id": "P07",
+    "title": "Agents All the Way Down; A Methodology for Building Custom AI Agents from Substrate to Production",
+    "authors": [
+      "Marc Alier Forment",
+      "Juanan Pereira",
+      "Francisco José García-Peñalvo",
+      "María José Casañ Guerrero"
+    ],
+    "year": 2026,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 1,
+    "abstract": "Custom AI agents areagents that live inside their own application, talk to their own data and tools, enforce their own security boundaries, and carry their own brand and audit trail. What separates them from the general-purpose tier is fit, not capability: each is built for one job, by the engineer who will maintain it. No published practice sets out how to build one end to end. The pieces are everywhere (function-calling APIs, the Model Context Protocol, code agents to pair with), but the practice that chains them lives in podcasts, blogs, and leaked system prompts. This paper writes that practice down as a methodology, Agents All the Way Down: two preconditions crossed once and kept, then three practices repeated for the agent's life. The preconditions are (P1) Substrate, the LLM as a software component, framed as tools, then system, then messages under prompt-caching; and (P2) Building blocks: function calling, MCP, CLI orchestration, the liteshell pattern, the agent loop, skills, characters, hooks, and scaffolding. The practices are (P3) prototype with a general-purpose agent; (P4) harvest, fold, and ship the result as a CLI, the Turtle pattern; and (P5) agent-tests-agent, in which a general-purpose agent drives it through behavioural scenarios, a complement to classical testing, not a replacement. The working loop is P3 to P4 to P5 and back, and one corollary falls out for free: multi-agent orchestration is just CLI composition. The methodology is framework-free by construction. It was distilled from the AAC, a custom agent for the open-source LAMB platform, built in about ten days by one developer with an AI pair-programmer and in production . We present it as a transferable practice, independent of any language or framework.",
+    "doi": "10.48550/arxiv.2606.11869",
+    "arxiv_id": "2606.11869",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7164389088",
+    "url": "https://arxiv.org/abs/2606.11869",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2606.11869"
+    ],
+    "sources": [
+      "arxiv",
+      "openalex"
+    ],
+    "query_hits": 2,
+    "local_path": null
+  },
+  {
+    "paper_id": "P08",
+    "title": "Towards end-to-end automation of AI research",
+    "authors": [
+      "Chris Lu",
+      "Cong Lu",
+      "Robert Tjarko Lange",
+      "Yutaro Yamada",
+      "Shengran Hu",
+      "Jakob Foerster",
+      "David Ha",
+      "Jeff Clune"
+    ],
+    "year": 2026,
+    "venue": "Nature",
+    "peer_reviewed": true,
+    "citation_count": 582,
+    "abstract": "The automation of science is a long-standing ambition in artificial intelligence (AI) research1,2. Although the community has made substantial progress in automating individual components of the scientific process, a system that autonomously navigates the entire research life cycle-from conception to publication-has remained out of reach. Here we present a pipeline for automating the entire scientific process end to end. We present The AI Scientist, which creates research ideas, writes code, runs experiments, plots and analyses data, writes the entire scientific manuscript, and performs its own peer review. Its ideas, execution and presentation are of sufficient quality that the manuscript generated by this AI system passed the first round of peer review for a workshop of a top-tier machine learning conference. The workshop had an acceptance rate of 70%. Our system leverages modern foundation models3-5 within a complex agentic system. We evaluate The AI Scientist in two settings: a focused mode using human-provided code templates as an initial scaffold for conducting research on a specific topic and a template-free, open-ended mode that leverages agentic search for wider scientific exploration6,7. Both settings produce diverse ideas and automatically test, report on and evaluate them. This achievement demonstrates the growing capacity of AI for making scientific contributions and signifies a potential paradigm shift in how research is conducted. As with any impactful new technology, there could be important risks, including taxing overwhelmed review systems and adding noise to the scientific literature. However, if developed responsibly, such autonomous systems could greatly accelerate scientific discovery.",
+    "doi": "10.1038/s41586-026-10265-5",
+    "arxiv_id": "2606.15497",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7140287209",
+    "url": "https://doi.org/10.1038/s41586-026-10265-5",
+    "pdf_urls": [
+      "https://www.nature.com/articles/s41586-026-10265-5.pdf",
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC13017497/pdf/41586_2026_Article_10265.pdf",
+      "https://ora.ox.ac.uk/objects/uuid:92d16200-fbe1-4564-b4d4-694e96223b39/files/rsb397b75p",
+      "https://arxiv.org/pdf/2606.15497"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P09",
+    "title": "Agentic AI: a comprehensive survey of architectures, applications, and future directions",
+    "authors": [
+      "Mohamad Abou Ali",
+      "Fadi Dornaika",
+      "Jinan Charafeddine"
+    ],
+    "year": 2025,
+    "venue": "Artificial Intelligence Review",
+    "peer_reviewed": true,
+    "citation_count": 418,
+    "abstract": "Agentic AI represents a transformative shift in artificial intelligence, but its rapid advancement has led to a fragmented understanding, often conflating modern neural systems with outdated symbolic models—a practice known as conceptual retrofitting. This survey cuts through this confusion by introducing a novel dual-paradigm framework that categorizes agentic systems into two distinct lineages: the symbolic/classical (relying on algorithmic planning and persistent state) and the neural/generative (leveraging stochastic generation and prompt-driven orchestration). Through a systematic PRISMA-based review of 90 studies (2018–2025), we provide a comprehensive analysis structured around this framework across three dimensions: (1) the theoretical foundations and architectural principles defining each paradigm; (2) domain-specific implementations in healthcare, finance, and robotics, demonstrating how application constraints dictate paradigm selection; and (3) paradigm-specific ethical and governance challenges, revealing divergent risks and mitigation strategies. Our analysis reveals that the choice of paradigm is strategic: symbolic systems dominate safety-critical domains (e.g., healthcare), while neural systems prevail in adaptive, data-rich environments (e.g., finance). Furthermore, we identify critical research gaps, including a significant deficit in governance models for symbolic systems and a pressing need for hybrid neuro-symbolic architectures. The findings culminate in a strategic roadmap arguing that the future of Agentic AI lies not in the dominance of one paradigm, but in their intentional integration to create systems that are both adaptable and reliable. This work provides the essential conceptual toolkit to guide future research, development, and policy toward robust and trustworthy hybrid intelligent systems.",
+    "doi": "10.1007/s10462-025-11422-4",
+    "arxiv_id": "2510.25445",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4416209823",
+    "url": "https://doi.org/10.1007/s10462-025-11422-4",
+    "pdf_urls": [
+      "https://link.springer.com/content/pdf/10.1007/s10462-025-11422-4.pdf",
+      "https://arxiv.org/pdf/2510.25445"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P10",
+    "title": "Agentic process evidence",
+    "authors": [
+      "Yuval Kainan",
+      "Carmit Hershman"
+    ],
+    "year": 2026,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": null,
+    "abstract": "The way software gets built is changing dramatically. AI agents now create pull requests, select dependencies, refactor codebases, interpret test failures, and execute infrastructure changes across the entire Software Development Life Cycle (SDLC). AI agents are autonomous team members, but unlike human engineers, they are ephemeral - their reasoning, decisions, and tool calls vanish the moment the session ends. Modern Security incidents involving intent mismatch or injection are becoming increasingly common - forcing us to address AI Agents as an insider threat. No widely adopted standard yet enables agentic provenance and governance and its obvious that you can't hold an ephemeral process accountable. The git log was designed for human commits. It shows what changed. It does not show what an AI agent did, which model it used, which tools it called, or whether anyone was accountable for the outcome. Every governance framework, every audit trail, every compliance control in the SDLC was built around one assumption: a human made the decision. That assumption no longer holds. This shift introduces 3 main procedural problems (not addressing scale) - Supply-chain vector - The agentic coder is software, so it is a supply-chain security risk. Policy guardrails - How to ensure the agentic coder is compliant with the policies of the organization. Task-alignment - How to align the agentic coder on its tasks and goals. We introduce Agentic Process Evidence (APE), a signed, tamper-evident, machine-readable attestation of agentic processes, linking the sessions to their outcome (process-aware logging). APE enables Policy-as-Code control over the agentic processes, allowing for human in the loop only when it's needed. We support the in-toto style attestation framework, and the protocol is aligned with the relevant regulations",
+    "doi": "10.48550/arxiv.2610.40071",
+    "arxiv_id": "2610.40071",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7224914742",
+    "url": "https://arxiv.org/abs/2610.40071",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2610.40071"
+    ],
+    "sources": [
+      "arxiv",
+      "openalex"
+    ],
+    "query_hits": 2,
+    "local_path": null
+  },
+  {
+    "paper_id": "P11",
+    "title": "The Rise of Agentic AI: A Review of Definitions, Frameworks, Architectures, Applications, Evaluation Metrics, and Challenges",
+    "authors": [
+      "Ajay Bandi",
+      "Bhavani Kongari",
+      "Roshini Naguru",
+      "Sahitya Pasnoor",
+      "Sri Vidya Vilipala"
+    ],
+    "year": 2025,
+    "venue": "Future Internet",
+    "peer_reviewed": true,
+    "citation_count": 399,
+    "abstract": "Agentic AI systems are a recently emerged and important approach that goes beyond traditional AI, generative AI, and autonomous systems by focusing on autonomy, adaptability, and goal-driven reasoning. This study provides a clear review of agentic AI systems by bringing together their definitions, frameworks, and architectures, and by comparing them with related areas like generative AI, autonomic computing, and multi-agent systems. To do this, we reviewed 143 primary studies on current LLM-based and non-LLM-driven agentic systems and examined how they support planning, memory, reflection, and goal pursuit. Furthermore, we classified architectural models, input–output mechanisms, and applications based on their task domains where agentic AI is applied, supported using tabular summaries that highlight real-world case studies. Evaluation metrics were classified as qualitative and quantitative measures, along with available testing methods of agentic AI systems to check the system’s performance and reliability. This study also highlights the main challenges and limitations of agentic AI, covering technical, architectural, coordination, ethical, and security issues. We organized the conceptual foundations, available tools, architectures, and evaluation metrics in this research, which defines a structured foundation for understanding and advancing agentic AI. These findings aim to help researchers and developers build better, clearer, and more adaptable systems that support responsible deployment in different domains.",
+    "doi": "10.3390/fi17090404",
+    "arxiv_id": null,
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4414023998",
+    "url": "https://doi.org/10.3390/fi17090404",
+    "pdf_urls": [
+      "https://www.mdpi.com/1999-5903/17/9/404/pdf?version=1757000054"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P12",
+    "title": "MultiAgentBench : Evaluating the Collaboration and Competition of LLM agents",
+    "authors": [
+      "Kunlun Zhu",
+      "Hongyi Du",
+      "Zhaochen Hong",
+      "Xiaocheng Yang",
+      "Shuyi Guo",
+      "Zhe Wang",
+      "Zhihua Wang",
+      "Cheng Qian",
+      "Robert Tang",
+      "Heng Ji",
+      "Jiaxuan You"
+    ],
+    "year": 2025,
+    "venue": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+    "peer_reviewed": true,
+    "citation_count": 395,
+    "abstract": "Large Language Models (LLMs) have shown remarkable capabilities as autonomous agents; yet existing benchmarks either focus on single-agent tasks or are confined to narrow domains, failing to capture the dynamics of multi-agent coordination and competition. In this paper, we introduce MultiAgentBench , a comprehensive benchmark designed to evaluate LLM-based multi-agent systems across diverse, interactive scenarios. Our framework measures not only task completion but also the quality of collaboration and competition using novel, milestone-based key performance indicators. Moreover, we evaluate various coordination protocols (including star, chain, tree, and graph topologies) and innovative strategies such as group discussion and cognitive planning. Notably, gpt-4o-mini reaches the average highest task score, graph structure performs the best among coordination protocols in the research scenario,and cognitive planning improves milestone achievement rates by 3%. Code and datasets are publicavailable at https://github.com/ulab-uiuc/MARBLE .",
+    "doi": "10.18653/v1/2025.acl-long.421",
+    "arxiv_id": "2503.01935",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4412945638",
+    "url": "https://doi.org/10.18653/v1/2025.acl-long.421",
+    "pdf_urls": [
+      "https://aclanthology.org/2025.acl-long.421.pdf",
+      "https://arxiv.org/pdf/2503.01935"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P13",
+    "title": "LLM Social Simulations Are a Promising Research Method",
+    "authors": [
+      "Jacy Reese Anthis",
+      "Ryan Liu",
+      "S. Richardson",
+      "Austin C. Kozlowski",
+      "Bernard Koch",
+      "James A. Evans",
+      "Erik Brynjolfsson",
+      "Michael S. Bernstein"
+    ],
+    "year": 2025,
+    "venue": "International Conference on Machine Learning",
+    "peer_reviewed": true,
+    "citation_count": 252,
+    "abstract": "Accurate and verifiable large language model (LLM) simulations of human research subjects promise an accessible data source for understanding human behavior and training new AI systems. However, results to date have been limited, and few social scientists have adopted this method. In this position paper, we argue that the promise of LLM social simulations can be achieved by addressing five tractable challenges. We ground our argument in a review of empirical comparisons between LLMs and human research subjects, commentaries on the topic, and related work. We identify promising directions, including context-rich prompting and fine-tuning with social science datasets. We believe that LLM social simulations can already be used for pilot and exploratory studies, and more widespread use may soon be possible with rapidly advancing LLM capabilities. Researchers should prioritize developing conceptual models and iterative evaluations to make the best use of new AI systems.",
+    "doi": "10.48550/arxiv.2504.02234",
+    "arxiv_id": "2504.02234",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4409719234",
+    "url": "https://doi.org/10.48550/arxiv.2504.02234",
+    "pdf_urls": [
+      "https://raw.githubusercontent.com/mlresearch/v267/main/assets/anthis25a/anthis25a.pdf",
+      "https://arxiv.org/pdf/2504.02234"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P14",
+    "title": "A Survey on Code Generation with LLM-based Agents",
+    "authors": [
+      "Yihong Dong",
+      "Xue Jiang",
+      "Qian, Jiaru",
+      "Wang, Tian",
+      "Kechi Zhang",
+      "Zhi Yang Jin",
+      "Ge Li"
+    ],
+    "year": 2025,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 246,
+    "abstract": "Code generation agents powered by large language models (LLMs) are revolutionizing the software development paradigm. Distinct from previous code generation techniques, code generation agents are characterized by three core features. 1) Autonomy: the ability to independently manage the entire workflow, from task decomposition to coding and debugging. 2) Expanded task scope: capabilities that extend beyond generating code snippets to encompass the full software development lifecycle (SDLC). 3) Enhancement of engineering practicality: a shift in research emphasis from algorithmic innovation toward practical engineering challenges, such as system reliability, process management, and tool integration. This domain has recently witnessed rapid development and an explosion in research, demonstrating significant application potential. This paper presents a systematic survey of the field of LLM-based code generation agents. We trace the technology's developmental trajectory from its inception and systematically categorize its core techniques, including both single-agent and multi-agent architectures. Furthermore, this survey details the applications of LLM-based agents across the full SDLC, summarizes mainstream evaluation benchmarks and metrics, and catalogs representative tools. Finally, by analyzing the primary challenges, we identify and propose several foundational, long-term research directions for the future work of the field.",
+    "doi": "10.48550/arxiv.2508.00083",
+    "arxiv_id": "2508.00083",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4416548195",
+    "url": "https://doi.org/10.48550/arxiv.2508.00083",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2508.00083"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P15",
+    "title": "LLM Critics Help Catch LLM Bugs",
+    "authors": [
+      "Nat McAleese",
+      "Rai Michael Pokorny",
+      "Juan Felipe Ceron Uribe",
+      "Evgenia Nitishinskaya",
+      "Maja Trębacz",
+      "Jan Leike"
+    ],
+    "year": 2024,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 242,
+    "abstract": "Reinforcement learning from human feedback (RLHF) is fundamentally limited by the capacity of humans to correctly evaluate model output. To improve human evaluation ability and overcome that limitation this work trains \"critic\" models that help humans to more accurately evaluate model-written code. These critics are themselves LLMs trained with RLHF to write natural language feedback highlighting problems in code from real-world assistant tasks. On code containing naturally occurring LLM errors model-written critiques are preferred over human critiques in 63% of cases, and human evaluation finds that models catch more bugs than human contractors paid for code review. We further confirm that our fine-tuned LLM critics can successfully identify hundreds of errors in ChatGPT training data rated as \"flawless\", even though the majority of those tasks are non-code tasks and thus out-of-distribution for the critic model. Critics can have limitations of their own, including hallucinated bugs that could mislead humans into making mistakes they might have otherwise avoided, but human-machine teams of critics and contractors catch similar numbers of bugs to LLM critics while hallucinating less than LLMs alone.",
+    "doi": "10.48550/arxiv.2407.00215",
+    "arxiv_id": "2407.00215",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4400267192",
+    "url": "https://doi.org/10.48550/arxiv.2407.00215",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2407.00215"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P16",
+    "title": "Data cultures of mobile dating and hook-up apps: Emerging issues for critical social science research",
+    "authors": [
+      "Kath Albury",
+      "Jean Burgess",
+      "Ben Light",
+      "Kane Race",
+      "Rowan Wilken"
+    ],
+    "year": 2017,
+    "venue": "Big Data & Society",
+    "peer_reviewed": true,
+    "citation_count": 236,
+    "abstract": "The ethical and social implications of data mining, algorithmic curation and automation in the context of social media have been of heightened concern for a range of researchers with interests in digital media in recent years, with particular concerns about privacy arising in the context of mobile and locative media. Despite their wide adoption and economic importance, mobile dating apps have received little scholarly attention from this perspective – but they are intense sites of data generation, algorithmic processing, and cross-platform data-sharing; bound up with competing cultures of production, exploitation and use. In this paper, we describe the ways various forms of data are incorporated into, and emerge from, hook-up apps’ business logics, socio-technical arrangements, and cultures of use to produce multiple and intersecting data cultures. We propose a multi-layered research agenda for critical and empirical inquiry into this field, and suggest appropriate conceptual and methodological frameworks for exploring the social and political challenges of data cultures.",
+    "doi": "10.1177/2053951717720950",
+    "arxiv_id": null,
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W2770114489",
+    "url": "https://doi.org/10.1177/2053951717720950",
+    "pdf_urls": [
+      "https://journals.sagepub.com/doi/pdf/10.1177/2053951717720950",
+      "https://eprints.qut.edu.au/109579/1/2053951717720950.pdf",
+      "http://usir.salford.ac.uk/id/eprint/43296/1/2053951717720950.pdf"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P17",
+    "title": "Gödel Agent: A Self-Referential Agent Framework for Recursively Self-Improvement",
+    "authors": [
+      "Xunjian Yin",
+      "Xinyi Wang",
+      "Liangming Pan",
+      "Lin Li",
+      "Xiaojun Wan",
+      "William Yang Wang"
+    ],
+    "year": 2025,
+    "venue": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+    "peer_reviewed": true,
+    "citation_count": 211,
+    "abstract": "The rapid advancement of large language models (LLMs) has significantly enhanced the capabilities of agents across various tasks. However, existing agentic systems, whether based on fixed pipeline algorithms or pre-defined meta-learning frameworks, cannot search the whole agent design space due to the restriction of human-designed components, and thus might miss the more optimal agent design. In this paper, we introduce Gödel Agent, a self-evolving framework inspired by the Gödel Machine, enabling agents to recursively improve themselves without relying on predefined routines or fixed optimization algorithms. Gödel Agent leverages LLMs to dynamically modify its own logic and behavior, guided solely by high-level objectives through prompting. Experimental results on multiple domains demonstrate that the implementation of Gödel Agent can achieve continuous self-improvement, surpassing manually crafted agents in performance, efficiency, and generalizability.",
+    "doi": "10.18653/v1/2025.acl-long.1354",
+    "arxiv_id": "2410.04444",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4412889810",
+    "url": "https://doi.org/10.18653/v1/2025.acl-long.1354",
+    "pdf_urls": [
+      "https://aclanthology.org/2025.acl-long.1354.pdf",
+      "https://arxiv.org/pdf/2410.04444"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P18",
+    "title": "LlamaFirewall: An open source guardrail system for building secure AI agents",
+    "authors": [
+      "Sahana Chennabasappa",
+      "Cyrus Nikolaidis",
+      "Daniel S. Song",
+      "Dávid Molnár",
+      "Stephanie Ding",
+      "Shengye Wan",
+      "Spencer Whitman",
+      "Lauren Deason",
+      "Nicholas Doucette",
+      "Abraham Montilla",
+      "Alekhya Gampa",
+      "Beto de Paola"
+    ],
+    "year": 2025,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 209,
+    "abstract": "Large language models (LLMs) have evolved from simple chatbots into autonomous agents capable of performing complex tasks such as editing production code, orchestrating workflows, and taking higher-stakes actions based on untrusted inputs like webpages and emails. These capabilities introduce new security risks that existing security measures, such as model fine-tuning or chatbot-focused guardrails, do not fully address. Given the higher stakes and the absence of deterministic solutions to mitigate these risks, there is a critical need for a real-time guardrail monitor to serve as a final layer of defense, and support system level, use case specific safety policy definition and enforcement. We introduce LlamaFirewall, an open-source security focused guardrail framework designed to serve as a final layer of defense against security risks associated with AI Agents. Our framework mitigates risks such as prompt injection, agent misalignment, and insecure code risks through three powerful guardrails: PromptGuard 2, a universal jailbreak detector that demonstrates clear state of the art performance; Agent Alignment Checks, a chain-of-thought auditor that inspects agent reasoning for prompt injection and goal misalignment, which, while still experimental, shows stronger efficacy at preventing indirect injections in general scenarios than previously proposed approaches; and CodeShield, an online static analysis engine that is both fast and extensible, aimed at preventing the generation of insecure or dangerous code by coding agents. Additionally, we include easy-to-use customizable scanners that make it possible for any developer who can write a regular expression or an LLM prompt to quickly update an agent's security guardrails.",
+    "doi": "10.48550/arxiv.2505.03574",
+    "arxiv_id": "2505.03574",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4415248419",
+    "url": "https://doi.org/10.48550/arxiv.2505.03574",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2505.03574"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P19",
+    "title": "Wiki-LLaVA: Hierarchical Retrieval-Augmented Generation for Multimodal LLMs",
+    "authors": [
+      "Davide Caffagni",
+      "Federico Cocchi",
+      "Nicholas Moratelli",
+      "Sara Sarto",
+      "Marcella Cornia",
+      "Lorenzo Baraldi",
+      "Rita Cucchiara"
+    ],
+    "year": 2024,
+    "venue": "IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)",
+    "peer_reviewed": true,
+    "citation_count": 192,
+    "abstract": "Multimodal LLMs are the natural evolution of LLMs, and enlarge their capabilities so as to work beyond the pure textual modality. As research is being carried out to design novel architectures and vision-and-language adapters, in this paper we concentrate on endowing such models with the capability of answering questions that require external knowledge. Our approach, termed Wiki-LLaVA, aims at integrating an external knowledge source of multimodal documents, which is accessed through a hierarchical retrieval pipeline. Relevant passages, using this approach, are retrieved from the external knowledge source and employed as additional context for the LLM, augmenting the effectiveness and precision of generated dialogues. We conduct extensive experiments on datasets tailored for visual question answering with external data and demonstrate the appropriateness of our approach.",
+    "doi": "10.1109/cvprw63382.2024.00188",
+    "arxiv_id": "2404.15406",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4402916777",
+    "url": "https://doi.org/10.1109/cvprw63382.2024.00188",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2404.15406",
+      "https://iris.unimore.it/bitstream/11380/1336110/2/2024_CVPRW_Wiki_LLaVA.pdf"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P20",
+    "title": "HaloScope: Harnessing Unlabeled LLM Generations for Hallucination Detection",
+    "authors": [
+      "Xuefeng Du",
+      "Chaowei Xiao",
+      "Yixuan Li"
+    ],
+    "year": 2024,
+    "venue": "neural information processing systems",
+    "peer_reviewed": true,
+    "citation_count": 187,
+    "abstract": "The surge in applications of large language models (LLMs) has prompted concerns about the generation of misleading or fabricated information, known as hallucinations. Therefore, detecting hallucinations has become critical to maintaining trust in LLM-generated content. A primary challenge in learning a truthfulness classifier is the lack of a large amount of labeled truthful and hallucinated data. To address the challenge, we introduce HaloScope, a novel learning framework that leverages the unlabeled LLM generations in the wild for hallucination detection. Such unlabeled data arises freely upon deploying LLMs in the open world, and consists of both truthful and hallucinated information. To harness the unlabeled data, we present an automated membership estimation score for distinguishing between truthful and untruthful generations within unlabeled mixture data, thereby enabling the training of a binary truthfulness classifier on top. Importantly, our framework does not require extra data collection and human annotations, offering strong flexibility and practicality for real-world applications. Extensive experiments show that HaloScope can achieve superior hallucination detection performance, outperforming the competitive rivals by a significant margin. Code is available at https://github.com/deeplearningwisc/haloscope.",
+    "doi": "10.52202/079017-3270",
+    "arxiv_id": "2409.17504",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4415796039",
+    "url": "https://doi.org/10.52202/079017-3270",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2409.17504"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P21",
+    "title": "Vibe Coding vs. Agentic Coding: Fundamentals and Practical Implications of Agentic AI",
+    "authors": [
+      "Ranjan Sapkota",
+      "Konstantinos I. Roumeliotis",
+      "Manoj Karkee"
+    ],
+    "year": 2025,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 182,
+    "abstract": "This review presents a comprehensive analysis of two emerging paradigms in AI-assisted software development: vibe coding and agentic coding. While both leverage large language models (LLMs), they differ fundamentally in autonomy, architectural design, and the role of the developer. Vibe coding emphasizes intuitive, human-in-the-loop interaction through prompt-based, conversational workflows that support ideation, experimentation, and creative exploration. In contrast, agentic coding enables autonomous software development through goal-driven agents capable of planning, executing, testing, and iterating tasks with minimal human intervention. We propose a detailed taxonomy spanning conceptual foundations, execution models, feedback loops, safety mechanisms, debugging strategies, and real-world tool ecosystems. Through comparative workflow analysis and 20 detailed use cases, we illustrate how vibe systems thrive in early-stage prototyping and education, while agentic systems excel in enterprise-grade automation, codebase refactoring, and CI/CD integration. We further examine emerging trends in hybrid architectures, where natural language interfaces are coupled with autonomous execution pipelines. Finally, we articulate a future roadmap for agentic AI, outlining the infrastructure needed for trustworthy, explainable, and collaborative systems. Our findings suggest that successful AI software engineering will rely not on choosing one paradigm, but on harmonizing their strengths within a unified, human-centered development lifecycle.",
+    "doi": "10.48550/arxiv.2505.19443",
+    "arxiv_id": "2505.19443",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4414586252",
+    "url": "https://doi.org/10.48550/arxiv.2505.19443",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2505.19443"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P22",
+    "title": "From Automation to Autonomy: A Survey on Large Language Models in Scientific Discovery",
+    "authors": [
+      "Tianshi Zheng",
+      "Zheye Deng",
+      "Hong Ting Tsang",
+      "Weiqi Wang",
+      "Jiaxin Bai",
+      "Zihao Wang",
+      "Yangqiu Song"
+    ],
+    "year": 2025,
+    "venue": "Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+    "peer_reviewed": true,
+    "citation_count": 180,
+    "abstract": "Large Language Models (LLMs) are catalyzing a paradigm shift in scientific discovery, evolving from task-specific automation tools into increasingly autonomous agents and fundamentally redefining research processes and human-AI collaboration. This survey systematically charts this burgeoning field, placing a central focus on the changing roles and escalating capabilities of LLMs in science. Through the lens of the scientific method, we introduce a foundational three-level taxonomy—Tool, Analyst, and Scientist—to delineate their escalating autonomy and evolving responsibilities within the research lifecycle. We further identify pivotal challenges and future research trajectories such as robotic automation, self-improvement, and ethical governance. Overall, this survey provides a conceptual architecture and strategic foresight to navigate and shape the future of AI-driven scientific discovery, fostering both rapid innovation and responsible advancement.",
+    "doi": "10.18653/v1/2025.emnlp-main.895",
+    "arxiv_id": "2505.13259",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4416036182",
+    "url": "https://doi.org/10.18653/v1/2025.emnlp-main.895",
+    "pdf_urls": [
+      "https://aclanthology.org/2025.emnlp-main.895.pdf",
+      "https://arxiv.org/pdf/2505.13259"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P23",
+    "title": "Authenticated Delegation and Authorized AI Agents",
+    "authors": [
+      "Tobin South",
+      "Samuele Marro",
+      "Thomas Hardjono M. I. T",
+      "Robert Mahari",
+      "Cedric Deslandes Whitney",
+      "Dazza Greenwood",
+      "Alan Chan",
+      "Alex Pentland"
+    ],
+    "year": 2025,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 175,
+    "abstract": "The rapid deployment of autonomous AI agents creates urgent challenges around authorization, accountability, and access control in digital spaces. New standards are needed to know whom AI agents act on behalf of and guide their use appropriately, protecting online spaces while unlocking the value of task delegation to autonomous agents. We introduce a novel framework for authenticated, authorized, and auditable delegation of authority to AI agents, where human users can securely delegate and restrict the permissions and scope of agents while maintaining clear chains of accountability. This framework builds on existing identification and access management protocols, extending OAuth 2.0 and OpenID Connect with agent-specific credentials and metadata, maintaining compatibility with established authentication and web infrastructure. Further, we propose a framework for translating flexible, natural language permissions into auditable access control configurations, enabling robust scoping of AI agent capabilities across diverse interaction modalities. Taken together, this practical approach facilitates immediate deployment of AI agents while addressing key security and accountability concerns, working toward ensuring agentic AI systems perform only appropriate actions and providing a tool for digital service providers to enable AI agent interactions without risking harm from scalable interaction.",
+    "doi": "10.48550/arxiv.2501.09674",
+    "arxiv_id": "2501.09674",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4406549441",
+    "url": "https://doi.org/10.48550/arxiv.2501.09674",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2501.09674"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P24",
+    "title": "MoralBench: Moral Evaluation of LLMs",
+    "authors": [
+      "Jianchao Ji",
+      "Yutong Chen",
+      "Mingyu Jin",
+      "Wujiang Xu",
+      "Wenyue Hua",
+      "Yongfeng Zhang"
+    ],
+    "year": 2025,
+    "venue": "ACM SIGKDD Explorations Newsletter",
+    "peer_reviewed": true,
+    "citation_count": 156,
+    "abstract": "In the rapidly evolving field of artificial intelligence, large language models (LLMs) have emerged as powerful tools for a myriad of applications, from natural language processing to decision-making support systems. However, as these models become increasingly integrated into societal frameworks, the imperative to ensure they operate within ethical and moral boundaries has never been more critical. This paper introduces a novel benchmark designed to measure and compare the moral reasoning capabilities of LLMs. We present the first comprehensive dataset specifically curated to probe the moral dimensions of LLM outputs, addressing a wide range of ethical dilemmas and scenarios reflective of real-world complexities. The main contribution of this work lies in the development of benchmark datasets and metrics for assessing the moral identity of LLMs, which accounts for nuance, contextual sensitivity, and alignment with human ethical standards. We publicly release the benchmark datasets1 and also open-source the code of the project2.",
+    "doi": "10.1145/3748239.3748246",
+    "arxiv_id": "2406.04428",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4412073521",
+    "url": "https://doi.org/10.1145/3748239.3748246",
+    "pdf_urls": [
+      "https://dl.acm.org/doi/pdf/10.1145/3748239.3748246",
+      "https://arxiv.org/pdf/2406.04428"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P25",
+    "title": "TaskWeaver: A Code-First Agent Framework",
+    "authors": [
+      "Bo Qiao",
+      "Liqun Li",
+      "Xu Zhang",
+      "Shilin He",
+      "Kang, Yu",
+      "Chaoyun Zhang",
+      "Fangkai Yang",
+      "Hang Dong",
+      "Jue Zhang",
+      "Wang, Lu",
+      "Minghua Ma",
+      "Pu Zhao"
+    ],
+    "year": 2023,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 155,
+    "abstract": "Large Language Models (LLMs) have shown impressive abilities in natural language understanding and generation, leading to their widespread use in applications such as chatbots and virtual assistants. However, existing LLM frameworks face limitations in handling domain-specific data analytics tasks with rich data structures. Moreover, they struggle with flexibility to meet diverse user requirements. To address these issues, TaskWeaver is proposed as a code-first framework for building LLM-powered autonomous agents. It converts user requests into executable code and treats user-defined plugins as callable functions. TaskWeaver provides support for rich data structures, flexible plugin usage, and dynamic plugin selection, and leverages LLM coding capabilities for complex logic. It also incorporates domain-specific knowledge through examples and ensures the secure execution of generated code. TaskWeaver offers a powerful and flexible framework for creating intelligent conversational agents that can handle complex tasks and adapt to domain-specific scenarios. The code is open sourced at https://github.com/microsoft/TaskWeaver/.",
+    "doi": "10.48550/arxiv.2311.17541",
+    "arxiv_id": "2311.17541",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4389217618",
+    "url": "https://doi.org/10.48550/arxiv.2311.17541",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2311.17541"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P26",
+    "title": "LLM-Based Policy Generation for Intent-Based Management of Applications",
+    "authors": [
+      "Kristina Dzeparoska",
+      "Jieyu Lin",
+      "Ali Tizghadam",
+      "Alberto Leon‐Garcia"
+    ],
+    "year": 2023,
+    "venue": "International Conference on Network and Service Management (CNSM)",
+    "peer_reviewed": true,
+    "citation_count": 125,
+    "abstract": "Automated management requires decomposing high-level user requests, such as intents, to an abstraction that the system can understand and execute. This is challenging because even a simple intent requires performing a number of ordered steps. And the task of identifying and adapting these steps (as conditions change) requires a decomposition approach that cannot be exactly pre-defined beforehand. To tackle these challenges and support automated intent decomposition and execution, we explore the few-shot capability of Large Language Models (LLMs). We propose a pipeline that progressively decomposes intents by generating the required actions using a policy-based abstraction. This allows us to automate the policy execution by creating a closed control loop for the intent deployment. To do so, we generate and map the policies to APIs and form application management loops that perform the necessary monitoring, analysis, planning and execution. We evaluate our proposal with a use-case to fulfill and assure an application service chain of virtual network functions. Using our approach, we can generalize and generate the necessary steps to realize intents, thereby enabling intent automation for application management.",
+    "doi": "10.23919/cnsm59352.2023.10327837",
+    "arxiv_id": "2402.10067",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4389077350",
+    "url": "https://doi.org/10.23919/cnsm59352.2023.10327837",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2402.10067"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P27",
+    "title": "FOFO: A Benchmark to Evaluate LLMs’ Format-Following Capability",
+    "authors": [
+      "Congying Xia",
+      "Chen Xing",
+      "Jiangshu Du",
+      "Xinyi Yang",
+      "Yihao Feng",
+      "Ran Xu",
+      "Wenpeng Yin",
+      "Caiming Xiong"
+    ],
+    "year": 2024,
+    "venue": "Proceedings of the conference - Association for Computational Linguistics. Meeting",
+    "peer_reviewed": true,
+    "citation_count": 120,
+    "abstract": "This paper presents FoFo, a pioneering benchmark for evaluating large language models’ (LLMs) ability to follow complex, domain-specific formats, a crucial yet under-examined capability for their application as AI agents. Despite LLMs’ advancements, existing benchmarks fail to assess their format-following proficiency adequately. FoFo fills this gap with a diverse range of real-world formats and instructions, developed through an AI-Human collaborative method. Our evaluation across both open-source (e.g., Llama 2, WizardLM) and closed-source (e.g., GPT-4, PALM2, Gemini) LLMs highlights three key findings: open-source models significantly lag behind closed-source ones in format adherence; LLMs’ format-following performance is independent of their content generation quality; and LLMs’ format proficiency varies across different domains. These insights suggest the need for specialized tuning for format-following skills and highlight FoFo’s role in guiding the selection of domain-specific AI agents. FoFo will be publicly released, contributing a critical tool for advancing LLM evaluation and application.",
+    "doi": "10.18653/v1/2024.acl-long.40",
+    "arxiv_id": "2402.18667",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4402667081",
+    "url": "https://doi.org/10.18653/v1/2024.acl-long.40",
+    "pdf_urls": [
+      "https://aclanthology.org/2024.acl-long.40.pdf",
+      "https://arxiv.org/pdf/2402.18667"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P28",
+    "title": "Code as Agent Harness",
+    "authors": [
+      "Xuying Ning",
+      "Katherine Tieu",
+      "Dongqi Fu",
+      "Tianxin Wei",
+      "Zihao Li",
+      "Yuanchen Bei",
+      "Jiaru Zou",
+      "Mengting Ai",
+      "Zhining Liu",
+      "Ting-Wei Li",
+      "Lingjie Chen",
+      "Yanjun Zhao"
+    ],
+    "year": 2026,
+    "venue": "arXiv",
+    "peer_reviewed": false,
+    "citation_count": 111,
+    "abstract": "Recent large language models (LLMs) have demonstrated strong capabilities in understanding and generating code, from competitive programming to repository-level software engineering. In emerging agentic systems, code is no longer only a target output. It increasingly serves as an operational substrate for agent reasoning, acting, environment modeling, and execution-based verification. We frame this shift through the lens of agent harnesses and introduce code as agent harness: a unified view that centers code as the basis for agent infrastructure. To systematically study this perspective, we organize the survey around three connected layers. First, we study the harness interface, where code connects agents to reasoning, action, and environment modeling. Second, we examine harness mechanisms: planning, memory, and tool use for long-horizon execution, together with feedback-driven control and optimization that make harness reliable and adaptive. Third, we discuss scaling the harness from single-agent systems to multi-agent settings, where shared code artifacts support multi-agent coordination, review, and verification. Across these layers, we summarize representative methods and practical applications of code as agent harness, spanning coding assistants, GUI/OS automation, embodied agents, scientific discovery, personalization and recommendation, DevOps, and enterprise workflows. We further outline open challenges for harness engineering, including evaluation beyond final task success, verification under incomplete feedback, regression-free harness improvement, consistent shared state across multiple agents, human oversight for safety-critical actions, and extensions to multimodal environments. By centering code as the harness of agentic AI, this survey provides a unified roadmap toward executable, verifiable, and stateful AI agent systems.",
+    "doi": "10.48550/arxiv.2605.18747",
+    "arxiv_id": "2605.18747",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7161743251",
+    "url": "https://doi.org/10.48550/arxiv.2605.18747",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2605.18747"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P29",
+    "title": "Safety Guardrails for LLM-Enabled Robots",
+    "authors": [
+      "Zachary Ravichandran",
+      "Alexander Robey",
+      "Vijay Kumar",
+      "George J. Pappas",
+      "Hamed Hassani"
+    ],
+    "year": 2026,
+    "venue": "IEEE Robotics and Automation Letters",
+    "peer_reviewed": true,
+    "citation_count": 107,
+    "abstract": "Although the integration of large language models (LLMs) into robotics has unlocked transformative capabilities, it has also introduced significant safety concerns, ranging from average-case LLM errors (e.g.,hallucinations) to adversarial jailbreaking attacks, which can produce harmful robot behavior in real-world settings. Traditional robot safety approaches do not address the contextual vulnerabilities of LLMs, and current LLM safety approaches overlook the physical risks posed by robots operating in real-world environments. To ensure the safety of LLM-enabled robots, we proposeRoboGuard, a two-stage guardrail architecture.RoboGuardfirst contextualizes pre-defined safety rules by grounding them in the robot's environment using a root-of-trust LLM. This LLM is shielded from malicious prompts and employs chain-of-thought (CoT) reasoning to generate context-dependent safety specifications, such as temporal logic constraints.RoboGuardthen resolves conflicts between these contextual safety specifications and potentially unsafe plans using temporal logic control synthesis, ensuring compliance while minimally violating user preferences. In simulation and real-world experiments that consider worst-case jailbreaking attacks,RoboGuardreduces the execution of unsafe plans from over 92% to below 3% without compromising performance on safe plans. We also demonstrate thatRoboGuardis resource-efficient, robust against adaptive attacks, and enhanced by its root-of-trust LLM's CoT reasoning. These results demonstrate the potential ofRoboGuardto mitigate the safety risks and enhance the reliability of LLM-enabled robots.",
+    "doi": "10.1109/lra.2026.3667488",
+    "arxiv_id": "2503.07885",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W7131258375",
+    "url": "https://doi.org/10.1109/lra.2026.3667488",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2503.07885"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  },
+  {
+    "paper_id": "P30",
+    "title": "Paper2Poster: Towards Multimodal Poster Automation from Scientific Papers",
+    "authors": [
+      "Wei Pang",
+      "Kevin Qinghong Lin",
+      "Xiangru Jian",
+      "Xi He",
+      "Philip H. S. Torr"
+    ],
+    "year": 2025,
+    "venue": "neural information processing systems",
+    "peer_reviewed": true,
+    "citation_count": 91,
+    "abstract": "Academic poster generation is a crucial yet challenging task in scientific communication, requiring the compression of long-context interleaved documents into a single, visually coherent page. To address this challenge, we introduce the first benchmark and metric suite for poster generation, which pairs recent conference papers with author-designed posters and evaluates outputs on (i)Visual Quality-semantic alignment with human posters, (ii)Textual Coherence-language fluency, (iii)Holistic Assessment-six fine-grained aesthetic and informational criteria scored by a VLM-as-judge, and notably (iv)PaperQuiz-the poster's ability to convey core paper content as measured by VLMs answering generated quizzes. Building on this benchmark, we propose PosterAgent, a top-down, visual-in-the-loop multi-agent pipeline: the (a)Parser distills the paper into a structured asset library; the (b)Planner aligns text-visual pairs into a binary-tree layout that preserves reading order and spatial balance; and the (c)Painter-Commenter loop refines each panel by executing rendering code and using VLM feedback to eliminate overflow and ensure alignment. In our comprehensive evaluation, we find that GPT-4o outputs-though visually appealing at first glance-often exhibit noisy text and poor PaperQuiz scores, and we find that reader engagement is the primary aesthetic bottleneck, as human-designed posters rely largely on visual semantics to convey meaning. Our fully open-source variants (e.g. based on the Qwen-2.5 series) outperform existing 4o-driven multi-agent systems across nearly all metrics, while using 87% fewer tokens. It transforms a 22-page paper into a finalized yet editable .pptx poster - all for just $0.005. These findings chart clear directions for the next generation of fully automated poster-generation models. The code and datasets are available at https://github.com/Paper2Poster/Paper2Poster.",
+    "doi": "10.52202/085713-0530",
+    "arxiv_id": "2505.21497",
+    "s2_id": null,
+    "openalex_id": "https://openalex.org/W4415037686",
+    "url": "https://doi.org/10.52202/085713-0530",
+    "pdf_urls": [
+      "https://arxiv.org/pdf/2505.21497"
+    ],
+    "sources": [
+      "openalex"
+    ],
+    "query_hits": 1,
+    "local_path": null
+  }
+]

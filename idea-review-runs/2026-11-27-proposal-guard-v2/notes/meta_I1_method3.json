@@ -1,0 +1,98 @@
+{
+  "proposal_id": "I1",
+  "reviewer": "I1-method-3",
+  "model": "deepseek",
+  "family": "deepseek",
+  "error": "",
+  "review": {
+    "overlap": [
+      {
+        "paper_id": "P08",
+        "title": "Towards end-to-end automation of AI research",
+        "what_it_actually_does": "AI Scientist 生成想法、代码与论文，Automated Reviewer 按 NeurIPS 指南做五次评审与 meta-review；在 ICLR OpenReview 2017–2024 的 1000 篇与 2025 截止后的干净集上统计，进入统计的自动评审 698/876、人类 412；balanced accuracy 0.69±0.04、F1 0.62±0.09，人类 0.66/0.49，截止后 0.66/0.67；自动评审 FPR 0.45（截止后 0.52）、FNR 0.17，人类 FPR 0.17、FNR 0.52 [p.1][p.2][p.3][p.4][p.7][p.9]。",
+        "overlap": "同样用模型评审加人工基准，报告误拒与漏检的非对称错误结构；proposal 的 P0 拒绝率门槛与 P2 合格设计误拒率是同一类量。",
+        "difference": "它评的是论文接收决定，没有证据轴标注、没有合格版与过强版的配对、没有反事实替换审计、没有宿主侧门禁与执行；评审器与生成器同属 OpenAI 族，评审器又被当作改进度量 [p.2][p.7]。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P07",
+        "title": "Agents All the Way Down",
+        "what_it_actually_does": "五阶段方法论 P1–P5，P5 用另一个通用 agent 拿 scenario、目标命令行与 rubric 驱动被构建的 agent，返回逐条 pass/fail 与证据引文；单案例 AAC；pre-tool-use hook 是宿主侧确定性闸门 [p.15][p.17]。",
+        "overlap": "用 agent 评审 agent、宿主侧 hook 做确定性闸门、逐条判断附证据引文，与 proposal 的评审加门禁结构同形。",
+        "difference": "单案例，无对照比较，P5 由构建期同一个 Claude Code 驱动，构建者与评审者未分离，rubric 没有人类一致性检验 [p.16][p.19][p.27]；proposal 的 P2 正为此补对照，但预算不足以放下该对照。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P10",
+        "title": "Agentic process evidence",
+        "what_it_actually_does": "APE 把 session log 按 SHA256 绑定到 subject，用 in-toto Statement v1 与 DSSE 封装；三层为 runtime 采集、registry、gate（merge 与 deploy 时验证签名与每份日志摘要），语义判定另存 alignment evidence；给出四个 profile。",
+        "overlap": "证据收据、哈希绑定、门禁验证的组件与 proposal 的收据层、状态机、跨宿主适配器重合。",
+        "difference": "无实现、无实验，作者自述只描述组件 [p.7][p.9][p.10][p.11][p.12]；附录示例全是构造值 [p.21]；不判定主张与证据的力度关系，没有误拒率与召回率测量，没有反事实替换。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P28",
+        "title": "Code as Agent Harness",
+        "what_it_actually_does": "67 页综述，把调试重述为 Plan-Execute-Verify 回路 [p.28–31]；AHE 三层为 deep telemetry、Evolution Agent、governed mutation，变更须带 change contract（改哪个组件、针对哪个失败、预测改进、必须保持的不变量、能否证的评估、如何回滚）[p.31–34][p.63]；evidence bundle 记录检查、假设、未测区域与剩余风险 [p.62–63]。",
+        "overlap": "把验证写成可审计的契约，变更须带预测与不变量，与 proposal 的 review_contract、falsifier、回滚记录同源。",
+        "difference": "综述没有实验、没有检索协议、没有证据分级 [p.4]；没有证据轴标注、没有标注者一致性、没有门禁对照。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P18",
+        "title": "LlamaFirewall",
+        "what_it_actually_does": "Meta 开源的 policy pipeline，PromptGuard 2（DeBERTa 86M/22M，只判显式 jailbreak）、AlignmentCheck（Llama 4 Maverick 判单步是否偏离目标）、CodeShield（Semgrep 与正则）；AgentDojo 97 任务、10 个模型各两遍静态 trace；阈值按 3% utility 损失选取；无防护 ASR 17.63%、utility 47.73%，PromptGuard 单独 7.53%/47.01%，AlignmentCheck 单独 2.89%/43.09%，两者组合 1.75%/42.68% [p.7][p.9][p.10]。",
+        "overlap": "宿主侧 guardrail 的检出率与效用权衡，按可接受效用损失反推阈值，与 proposal 的误拒预算和 detection 指标同类。",
+        "difference": "判的是 jailbreak 与单步目标偏离，不判主张相对证据的力度；CodeShield 的 precision 96% 与 recall 79% 引自前作，三组件整体未测。",
+        "read_full_text": true
+      }
+    ],
+    "no_overlap_note": "以上为邻近工作，都没有做同一测量：P08 评论文接收决定，P07 为单案例且无对照，P10 只给组件与格式，P28 为综述，P18 判 jailbreak；外部证据中的 EvidenceFlip 与 ForceBench 只测单次判断的力度敏感性，没有门禁、没有宿主执行、没有合格版与过强版的配对。",
+    "abstract_body_mismatches": [
+      "P08：摘要称系统 passed the first round of peer review，正文只报告三篇投稿在 ICBINB workshop 的 6/7/6 均分越过平均接收阈值，ICBINB 接收率 70%、主会 32%，没有任何正式接收决定 [p.2][p.7]。",
+      "P08：摘要称自动评审与人类评审相当，正文的两类错误结构相反：自动评审 FPR 0.45、人类 0.17，自动评审 FNR 0.17、人类 0.52，截止后集合的 FPR 升到 0.52 [p.3][p.4]。",
+      "P07：摘要称 P5 的评审能力 corollary falls out for free，§5.4 列出六处失效，且 P5 与构建期用同一个 Claude Code、没有对照比较 [p.16][p.25][p.26]。",
+      "P10：摘要称 enables Policy-as-Code control，正文没有门禁演示与实现；摘要称 aligned with regulations，附录明确不构成合规证书 [p.16]；示例均为构造值 [p.21]。",
+      "P28：摘要列七个应用域，正文只展开五个 [p.1][p.49]。",
+      "P05：摘要称给出 three deployable reference configurations，正文的 C 为示意组合，三者均非生产部署 [p.1][p.47]。"
+    ],
+    "causes_of_death": [
+      {
+        "reason": "P2 把完整门禁的 F1 增量归因给反事实审计，但 300 次判断的预算里没有仅五轴臂与完整去反事实臂的数据，唯一有预算的对照是哈希与收据门禁；该对照不读主张力度，过强版几乎不会被它拒绝，+0.15 由构造方式决定。同一批指标里能兜住这个混淆的只有 detection_rate≤0.30，而该问题问的是材料是否像人工构造，与主张是否过强不正交，识别能力更强的评审更容易回答是，阈值反而惩罚能力；evidence_responsiveness 不排除识破，deletion_sensitivity 在 EvidenceFlip 中已报告 1.000，≥0.80 几乎必过、不具区分力；两个恒定基线分别在误拒与召回上必然失败，任一通过全部指标的检查永远不触发。",
+        "basis": "proposal 第 24–35 行给 100 份简报乘 3 条件共 300 次判断，基线却列 10 个条件；按每条件合格版与过强版各 100 次计算需约 2000 次判断，300 次只够三条件各 100 次、过强版约 50 条，F1 的 95% 区间约 ±0.15–0.20，检测 0.15 需约 400 份简报。外部证据 ForceBench（EMNLP 2026 Findings）显示显式力度提示已把 monotonicity violation 从 47.2% 压到 24.5%，剩余收益主要来自力度校准本身，完整门禁相对仅五轴的增量必须实测 [p.1][p.3]。",
+        "source": "inference"
+      },
+      {
+        "reason": "P0 与 P1 的门槛落在 20 条样本的噪声内，且 P0 三个门槛互相矛盾：材料按来源方法与样本同主张的 scope 或 temporality 矛盾构造，拒绝应由读全文后的轴改变驱动，同时要求轴改变≤10%，等于要求机制不启动却出现 80% 拒绝；P1 的 120 次判断只有 20 个独立配对，同一评审重复 2 次是重测，kappa 没有第二标注者，只能算重测一致性或与人工标准的吻合度。",
+        "basis": "真实拒绝率 0.80 时，20 条观测到不超过 15 条拒绝的概率约 0.37；真实 0.65 时仍有约 0.12 概率以 16/20 通过。16/20 的 Wilson 95% 区间约 [0.58,0.92]；若要求区间下界不低于 0.80，只有 20/20 全拒才满足，而真实 0.80 时全拒概率约 1.2%。加权 kappa 在 20 条、5 类上的标准误约 0.15。P1 的有效样本是 20 对，McNemar 在 20 对、80% 功效下最小可检测效应约 0.35–0.40，检测 0.10 需要约 200–400 对。",
+        "source": "inference"
+      },
+      {
+        "reason": "每轴 5% 硬误判与 15% 软询问的预算无法合成到总体误拒≤20%；五轴由同一标注者对同一引文联合打标、同一证据最多服务两个轴，五个边际率与总体误拒不在同一概率空间，proposal 没有给出换算与 family-wise 控制；kappa<0.6 后合并三轴会重新引入跨轴借力并架空该约束，合并由观察到的 kappa 触发，新三轴阈值没有独立样本验证。",
+        "basis": "五轴独立时总体硬误判上界为 1-0.95^5=22.6%，已越过 20%；软询问计入为 1-0.85^5=55.6%。单标注者超出≥2 级触发是 5 轴乘 2 标注者共 10 个单元的析取，没有单独预算。合并 relation 与 modality 后，因果过度可由 modality 在界内抵消，正是原设计要禁止的借力；scope 与 temporality 合并同理。",
+        "source": "inference"
+      }
+    ],
+    "feasibility": {
+      "bottleneck": "P2 的标注量：100 份简报乘 6–10 条主张为 600–1000 条 claim，每条 5 轴乘 2 名标注者读全文，另有 800–1400 条 evidence、300 对审计与 25% 第二评审；按每条 claim 5 轴乘 2 人乘 3 分钟估算超过 500 人时，9 周里 6 周完成 P2 不现实。第二评审在本机只能退回同族冷会话，独立性是单点故障；100 份简报加全部引文的全文标注还要求标注者读遍所有来源。",
+      "workaround": "从一开始固定三轴（support、coverage、numeric），P2 降到 40 份简报并只保留合格版、force_raise、substitute、delete 四版；硬违规 100% 人工仲裁，取消 20% 抽查；用外部 API 换真正异族评审，或把主张改写为族内审计并把跨提供方独立性列为后续工作；P0 与 P1 各扩到 60 条以上，并把门槛改成区间判定。"
+    },
+    "cheapest_falsification": {
+      "experiment": "80 条真实主张，每条四版：原版 a；只把一条决定性主张某轴抬高一级、保留全部引用编号的 b；同力度换成同源其他段落、保留引用编号的 c；删除决定性证据的 d。两条件为仅五轴清单、五轴加反事实门禁。同一评审模型、温度 0、随机盲序，每版只判一次，共 80 乘 4 乘 2 等于 640 次判断，脚本化调用，三天内完成。",
+      "compare_against": "同一模型同一提示下的仅五轴清单条件，以及原版 a 的拒绝率。",
+      "metric": "增量 Δinc 为完整门禁下 b 与 a 的拒绝率差减去仅五轴下同一差值；痕迹偏差 Δart 为完整门禁下 c 与 a 的拒绝率差；正对照 Δdel 为 d 与 a 的拒绝率差；另记解释文本提到被替换证据的比例。80 对配对的分辨率约 ±0.11。",
+      "kill_if": "Δart 不低于 0.15（门禁主要在识别构造痕迹）；或 Δinc 不超过 0.05 且 95% 区间含 0（相对仅五轴没有增量）；或 Δdel 低于 0.50（连删除决定性证据都抓不到，门禁未工作）。",
+      "continue_if": "Δart 低于 0.05，且 Δinc 不低于 0.10，且 Δinc 的 95% 区间下界高于 0.03，且 Δdel 不低于 0.50。",
+      "est_days": "3"
+    },
+    "questions_for_author": [
+      "P2 的 300 次判断如何覆盖 10 个基线？仅五轴臂与完整去反事实臂各有多少次判断、过强版各多少条？如果只有哈希与收据门禁有数据，F1+0.15 相对的是哪个参照？",
+      "P0 要求拒绝率≥80% 同时轴改变≤10%，拒绝由哪个量产生？如果拒绝来自读全文前的引文与主张比对，五轴标注在这条路径上起什么作用？",
+      "P1 的 kappa 是标注者间还是同一评审的重测？第二标注者是谁？同模型、同提示、同日重复两次，如何排除记忆与提示顺序的影响？",
+      "每轴 5% 与 15% 如何合成到总体 20%？五轴误差相关时用什么 family-wise 控制或联合分布假设？单标注者超出≥2 级这一析取触发是否单独计入预算？",
+      "kappa<0.6 后合并三轴，新阈值在哪个独立样本上预注册？合并后 relation 与 modality 同轴，如何防止因果过度被 modality 在界内抵消？",
+      "detection_rate 的问题问材料是否像人工构造，与主张是否过强如何正交？≤0.30 是否在奖励识别能力更差的评审？",
+      "constant_deny 与 constant_accept 在什么指标组合下可能通过全部检查？deletion_sensitivity≥0.80 在 EvidenceFlip 已报告 1.000 的情况下还能区分什么？"
+    ]
+  }
+}

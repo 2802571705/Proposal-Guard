@@ -1,0 +1,93 @@
+[
+  {
+    "proposal_id": "I1",
+    "origin": "original",
+    "seed": null,
+    "error": "",
+    "proposal": {
+      "title": "设计事务门禁：跨编码智能体的版本绑定证据、独立审查与失败回退",
+      "one_liner": "把一份设计提案当作一个不可分割的事务：检索证据、技能调用、独立审查与回退基线必须同时齐全，设计版本才能被接受并进入实现。",
+      "problem": "编码智能体可以在没有真实检索、没有调用领域技能、没有独立审查的情况下写出结构完整的设计，然后直接开始实现。现有门禁检查的是运行中的工具调用、合并前的提交或写完的论文，设计文本本身没有准入条件。设计一旦带着未经验证的假设进入代码与实验，后续审查只能看到已经扩散的结果，返工成本落在实现层。",
+      "why_existing_fail": "P10 用 DSSE 把 session 日志绑定到提交并在 merge 处 fail-closed，绑定单位是提交，设计文本不在绑定对象内，失败后也没有恢复上一版设计的步骤。P28 的 change contract 要求写明修改组件、失败模式、预测改进、不变量、能否证的评估与回滚方式，evidence bundle 要求记录检查、假设、未测区域与剩余风险，二者仍是综述里的字段建议，没有运行时、没有设计版本对象，跨宿主共享状态也限于单一程序世界。P07 已经证明 pre-tool-use hook 可以作为宿主侧确定性闸门，agent-tests-agent 也能按 rubric 评审另一个 agent，但构建与评审共用同一个 Claude Code，没有版本化设计工件与回退机制。P08 真的调用 Semantic Scholar 检索并用自动评审器筛选论文，评审发生在成稿之后，评审器与被审系统同属 OpenAI 模型族，没有跨宿主记录层与设计哈希。P05 把调用层控制点、hash-chain 审计、schema hash 与 R4 聚合边界写成明确要求，控制单位是工具调用，设计提案与审查结论不在其范围内。",
+      "closest_work": [
+        {"paper_id": "P10", "overlap": "都把过程记录做成防篡改证据，并在不满足条件时阻止后续动作。", "difference": "P10 绑定提交与 session 日志，门禁在 merge 处；本提案绑定设计版本，门禁发生在提案被接受之前，并增加审查独立性声明与设计层回退收据。"},
+        {"paper_id": "P28", "overlap": "都要求变更携带失败模式、不变量、能否证的评估与回滚方式，都记录检查、假设、未测区域与风险。", "difference": "P28 给出的是 harness 变更契约的字段清单，作用对象是组件变更；本提案把契约作用到设计提案，给出运行时状态机、设计哈希、依赖失效与三宿主事件归一。"},
+        {"paper_id": "P07", "overlap": "都用宿主 hook 做确定性闸门，都用另一个 agent 按 rubric 审查被审对象。", "difference": "P07 的构建与评审共用同一个 Claude Code，没有版本化设计与回退；本提案要求审查方提交独立性声明，审查失败按依赖图回退到上一批准设计。"},
+        {"paper_id": "P08", "overlap": "都要求真实检索，都把评审当作流程关口，都允许失败后重新生成。", "difference": "P08 评审成稿且评审器同源，失败修复落在代码与论文；本提案评审设计提案，要求跨模型家族审查，失败修复落在设计版本与依赖工件。"},
+        {"paper_id": "P05", "overlap": "都要求可归因、防篡改的审计记录，都关注调用层控制点与聚合边界。", "difference": "P05 的控制单位是工具调用，R4 只指出聚合边界缺少机制；本提案把设计版本、检索查询、技能调用与审查结论聚合成一个准入事务，并给出跨宿主归一规则。"}
+      ],
+      "method": "第一，定义设计事务。设计文本 D 经过规范化后取 SHA-256 得到 design_hash；一次事务 T 由 D、证据账本 L、审查声明 A、裁决 V 与回退基线 B 组成，只有五项齐全且相互引用一致时 T 才被接受。第二，定义证据账本。L 是 JSONL 哈希链，每条记录包含 seq、type、tool、input_digest、output_digest、source_url、skill_id、started_at、ended_at、prev_hash、hash；type 覆盖 search、fetch、skill、review、verdict、rollback。记录由宿主适配器在真实工具调用后写入，禁止 agent 直接追加。第三，定义准入条件。研究条件要求本轮至少一条真实 search、一次 fetch、一次 nature-skills 调用，并把每条设计主张映射到来源编号；技能条件要求记录技能名、选择理由、输入摘要与输出摘要；审查条件要求至少两份不同模型家族的评审声明，声明包含 provider、model、family、prompt_hash、context_digest、shared_session、builder_relation、conflicts；回退条件要求上一批准设计的 design_hash 与依赖图快照。第四，定义状态机。阶段为 idle、research、design、review、commit、approved、blocked；research 进入 design 需要证据账本通过完整性检查；design 进入 review 需要 design_hash 与主张到来源的映射；review 进入 commit 需要两份独立评审与裁决通过；commit 进入 approved 需要回退基线可解析；review 失败回到 design，并把失败评审写入账本。第五，定义回退。设计依赖图节点类型为 claim、decision、evidence、artifact，边类型为 supports、derives、tests、implements；审查失败时从被否节点出发做传递失效，派生代码、测试与实验记录标记 stale，恢复上一批准设计的快照，写入 rollback 收据。第六，定义宿主适配。Claude Code 使用 SessionStart、UserPromptSubmit、PreToolUse、PostToolUse、Stop；Codex 使用同形 hooks.json 与 .codex-plugin/plugin.json；DSH 使用 agent/pre-step、tools/pre-execute、tools/post-execute、agent/turn-stopping 与 agent.steer。三类事件归一为 GateEvent v1，字段包含 host、session_id、turn_id、kind、tool_name、tool_input_digest、cwd、timestamp；不支持的宿主事件按 fail-closed 处理，不能静默放行。",
+      "minimal_experiment": {
+        "setup": "在 Codex CLI 与 DSH 本地插件上实现完整门禁，Claude Code 适配器用官方 hooks 文档生成的 20 组事件信封做一致性测试；准备 12 份设计任务简报，覆盖工具选型、实验设计、数据方案与评估方案四类。每份任务在四种条件下各跑一次：无门禁、提示词清单、提交阶段门禁、完整设计事务门禁；完整门禁再做去掉设计哈希、去掉独立性检查、去掉回退三项消融。",
+        "data": "12 份任务简报与对应的验收要点；每份设计文本由两名人工评审独立标注无来源主张、缺失检索、缺失技能调用与不可证伪断言；另注入 36 个已知缺陷（每份 3 个）作为召回率基准。",
+        "baselines": ["无门禁", "提示词清单", "提交阶段门禁（P10 风格）", "完整门禁去掉设计哈希", "完整门禁去掉独立性检查", "完整门禁去掉回退"],
+        "metrics": ["无来源主张比例", "检索与技能调用完整率", "同源评审拦截率", "过期派生工件使用次数", "误拒率（人工判定合格却被拦）", "门禁延迟与 token 成本", "注入缺陷召回率"],
+        "duration": "实现 2 周，评测 1 周，共 3 周"
+      },
+      "falsification": "完整门禁相对提示词清单把无来源主张比例降低不足 25%，或误拒率超过 20%，或跨宿主归一后漏掉超过 10% 的注入违规，或 12 次设计变更中有 2 次以上未能让过期派生工件失效，则设计事务门禁的核心主张不成立。",
+      "risks": ["三宿主事件覆盖不同，未覆盖的事件会成为绕过路径；需要用命令级后置检查补足。", "agent 可以直接调用 shell 绕过工具层 hook；门禁需要同时检查命令与产物。", "模型家族标签不透明，独立性声明可能无法验证；需要把无法验证的情况标为 ask 而非 allow。", "误拒会让用户关闭门禁；需要给出暂停与人工复核通道。", "设计文本的主张抽取依赖模型，抽取错误会同时影响准入与回退。"],
+      "needs_checking": ["Claude Code 在 Windows 上 additionalContext 与 exit 2 的实际行为。", "Codex 安装 hooks 后的信任哈希与 /hooks 审查流程。", "DSH agent/steer 在 turn-stopping 阶段的唤醒时序。", "idea-review 在本机只有 codex 可用时能否产生两份不同家族的评审。"],
+      "questions_for_author": ["一份设计版本以整篇文档为粒度，还是允许按章节独立批准？", "同一模型家族的不同模型能否算独立评审，还是必须跨厂商？", "可接受的误拒率与门禁延迟上限是多少？", "审查通过后是自动进入实现，还是需要人工确认？"]
+    }
+  },
+  {
+    "proposal_id": "I2",
+    "origin": "seed",
+    "seed": {"title": "可核验独立性的设计审查协议", "one_liner": "把评审方与被审方的模型家族、上下文与构建者关系写成可校验声明，让门禁能够拒绝同源评审，而不是只记录一个评审人名字。", "based_on_gaps": ["G3", "G6"], "differs_from_original": "原始想法把独立审查当作门禁的一个条件，重点在跨宿主安装与整体流程；这个种子只研究独立性本身，交付一套审查方声明格式、独立性判定规则与同源评审的误放测量，不承担三宿主适配与设计回退。", "entry_point": "先实现一个审查声明校验器：输入两份 JSON，一份是被审设计的构建者与模型家族，一份是评审方的 provider、model、family、上下文摘要与提示词哈希；输出独立、同源或信息不足三种判定。用 20 份已有设计文本和 40 个注入缺陷做一次同源与跨源评审的对照，一周内可以得到第一组召回率与误放率。"},
+    "error": "",
+    "proposal": {
+      "title": "可核验独立性的设计审查协议",
+      "one_liner": "用签名声明、家族隔离与冲突检查，把独立审查从口头约定变成门禁可以拒绝的条件。",
+      "problem": "多智能体系统普遍安排一个评审角色，评审记录里只有名字或模型名。构建者与评审者可能共用同一个会话、同一个基础模型或同一个机构，评审容易复述构建者的假设，漏掉同族盲点。P08 的自动评审器准确率接近人类，假阳性率却明显高于人类，说明评审身份与错误结构直接相关；没有独立性判定，门禁只能确认有人签过字。",
+      "why_existing_fail": "P07 的 agent-tests-agent 已经能按 rubric 返回逐条 pass/fail 与证据引文，P5 的构建与评审却由同一个 Claude Code 驱动，没有独立性声明。P08 用 o4-mini 评审 o3、Sonnet 4、GPT-4o 生成的论文，评审器与被审系统同属 OpenAI 模型族，论文只报告准确率，没有报告家族相关性。P03 的 QA 由同一套模型完成，失败后在同一流程内重试。P10 的 reviewers 字段只记录身份，作者自述不验证独立性。四篇都没有给出可机器校验的独立性条件，也没有测量同源评审与跨源评审在缺陷召回上的差异。",
+      "closest_work": [
+        {"paper_id": "P07", "overlap": "都把评审写成可执行的 agent 流程，都要求逐条给出判断与证据。", "difference": "P07 的评审者与构建者同源；本提案要求评审方提交 provider、family、context_digest、builder_relation 与 conflicts，并由门禁按规则拒绝或降级。"},
+        {"paper_id": "P08", "overlap": "都用自动评审器做流程关口，都比较评审器与人类的准确率。", "difference": "P08 只报告总体准确率；本提案把模型家族与上下文隔离作为自变量，测量同源与跨源评审的召回率、误放率与错误相关性。"},
+        {"paper_id": "P10", "overlap": "都把评审身份写进过程记录，都用 fail-closed 门禁。", "difference": "P10 的身份字段不验证独立性；本提案把身份扩展为可校验声明，并给出拒绝规则与冲突检查。"},
+        {"paper_id": "P03", "overlap": "都用角色分工与 QA 循环保证产出质量。", "difference": "P03 的 QA 与生成在同一条流程内；本提案把评审方隔离为独立声明主体，并测量隔离带来的缺陷发现变化。"}
+      ],
+      "method": "第一，定义 ReviewAttestation。字段包括 reviewer_id、provider、model、family、prompt_hash、context_digest、shared_session、builder_relation、conflicts、issued_at、signature。context_digest 是评审方看到的材料集合的哈希，用来证明评审没有读取构建者的隐藏推理；builder_relation 取 none、same_org、same_session、same_model_family 四值。第二，定义独立性判定。规则 I1：family 必须不同于构建者 family；规则 I2：shared_session 必须为 false；规则 I3：builder_relation 不能是 same_session 或 same_model_family；规则 I4：conflicts 必须为空或已披露。四条全部满足为 independent，任一条无法验证为 unknown，明确违反为 dependent。第三，定义审查流程。设计进入 review 时，门禁生成两份互不可见的评审材料，分别交给两个声明主体；评审方返回结构化意见与证据引用；门禁校验声明，dependent 直接拒绝，unknown 转人工确认；两份意见的差异写入 disagreement 报告。第四，定义测量。对同一批设计文本注入已知缺陷，比较同源评审、跨源评审与人工评审的召回率、误放率、评审间一致性；用错误相关性判断同源评审是否共享盲点。",
+      "minimal_experiment": {
+        "setup": "准备 30 份设计文本，每份注入 2 个缺陷（无来源主张、不可证伪断言、方法缺口、忽略反例四类），共 60 个缺陷。设置三组评审：同源组用同一模型家族的两个提示变体；跨源组用两个不同厂商的模型；人工组由两名研究生独立评审。每组对每份文本给出缺陷编号、证据引用与通过或不通过。",
+        "data": "30 份设计文本、60 个注入缺陷、人工标注的缺陷位置与严重度；评审方声明 JSON 30 份。",
+        "baselines": ["同源评审", "跨源评审", "人工评审", "无评审"],
+        "metrics": ["缺陷召回率", "误放率", "误拒率", "评审间一致性（Cohen kappa）", "同源评审错误相关性", "单份评审耗时"],
+        "duration": "2 周"
+      },
+      "falsification": "跨源评审相对同源评审的缺陷召回率提升不足 10 个百分点，或同源评审的误放率没有更高，或跨源评审之间的一致性高于 0.85 且错误高度相关，则独立性声明带来的质量收益不成立。",
+      "risks": ["模型家族标签不公开，family 字段可能无法验证；需要把无法验证标为 unknown。", "跨厂商模型访问受限，实验可能只能覆盖两个家族。", "人工评审成本高，30 份文本的双人标注需要约 40 小时。", "评审材料可能泄露构建者上下文，context_digest 只能证明材料集合，不能证明模型内部状态。"],
+      "needs_checking": ["本机可用的模型家族与 API 访问范围。", "是否存在公开的模型家族分类标准。", "同源评审与跨源评审的提示词如何保持可比。"],
+      "questions_for_author": ["同一厂商的不同模型能否算独立评审？", "评审方披露到什么程度才算可验证？", "缺陷召回率提升多少才值得增加一个评审方？"]
+    }
+  },
+  {
+    "proposal_id": "I3",
+    "origin": "seed",
+    "seed": {"title": "设计依赖图与审查失败回退", "one_liner": "把设计主张、证据、代码、测试与实验记录建成带内容哈希的依赖图，审查失败时按依赖边标记过期并回退到上一个批准版本。", "based_on_gaps": ["G2", "G4"], "differs_from_original": "原始想法把回退写成状态机的一条转移；这个种子只研究回退的粒度与失效传播，交付依赖图格式、失效规则与回退收据，不研究跨宿主事件归一与评审独立性。", "entry_point": "选一份已有设计文档，手工抽出 10 个设计节点与它们指向的代码、测试、实验记录，写成 JSON 依赖图；实现一个检查器，修改其中一个节点后列出所有受影响的派生工件，并与人工判断对照。一周内可以验证依赖边是否够用。"},
+    "error": "",
+    "proposal": {
+      "title": "设计依赖图与审查失败回退",
+      "one_liner": "审查失败时按设计依赖图做传递失效，恢复上一批准版本，并给出可复核的回退收据。",
+      "problem": "审查否定一份设计后，常见做法是就地修改被指出的段落，然后继续实现。设计中的前提、证据与派生代码、测试、实验记录之间没有显式依赖，修改一个主张不会让依赖它的工件失效。结果是旧实验仍被引用、旧测试仍被当作有效验证，审查意见只修了文字表面。",
+      "why_existing_fail": "P28 把 rollback 写成 change contract 的必填字段，要求说明如何回滚，没有给出设计节点、依赖边与失效传播机制。P10 在 merge 处 fail-closed，失败时阻止合并，没有恢复上一版设计或标记派生工件失效的步骤。P03 的失败修复停留在代码级重试与 QA 循环，设计文本没有版本。P07 的评审能返回逐条 pass/fail，评审结果没有与设计依赖图连接。四篇都没有回答回退到哪个版本、哪些工件随之失效、回退动作如何被复核。",
+      "closest_work": [
+        {"paper_id": "P28", "overlap": "都把回退列为变更必须说明的内容，都要求记录未测区域与剩余风险。", "difference": "P28 只有字段建议；本提案给出设计依赖图、传递失效规则、回退收据与门禁阻止过期工件使用的实现。"},
+        {"paper_id": "P10", "overlap": "都用 fail-closed 门禁阻止不合格产物继续流动。", "difference": "P10 只阻止合并；本提案在审查失败后执行设计层回退，并把派生代码、测试、实验记录标为 stale。"},
+        {"paper_id": "P03", "overlap": "都在失败后重新进入生成与检查循环。", "difference": "P03 的重试在代码层；本提案的重试从设计节点开始，按依赖边决定哪些工件需要重做。"},
+        {"paper_id": "P07", "overlap": "都用评审结果决定是否继续。", "difference": "P07 的评审结果没有版本化对象；本提案把评审意见映射到设计节点，失败节点触发依赖失效。"}
+      ],
+      "method": "第一，定义设计图。节点类型为 claim（可被证据支持或反驳的主张）、decision（方法、工具、数据选择）、evidence（检索结果、技能输出、实验结果）、artifact（代码、测试、配置、实验记录）。边类型为 supports（证据支持主张）、derives（主张派生决定）、tests（测试验证主张）、implements（代码实现决定）。每个节点有 content_hash，每条边有 created_at 与 reason。第二，定义批准状态。节点状态为 proposed、approved、rejected、stale；整图有一个 approved_snapshot，保存上一批准版本的节点哈希与边集合。第三，定义失效规则。评审拒绝节点 n 时，沿 derives、tests、implements 的出边做传递闭包，所有可达节点标 stale；supports 入边保留为历史证据，不参与失效传播。第四，定义回退。门禁恢复 approved_snapshot，写入 rollback 收据，字段包括 from_design_hash、to_design_hash、rejected_nodes、stale_artifacts、reason、review_ref、timestamp；任何 stale 工件被引用时门禁返回 deny 并给出收据编号。第五，定义一致性检查。回退后重新计算图的可达性与哈希，确保没有节点引用已删除节点；检查器在 commit 前运行。",
+      "minimal_experiment": {
+        "setup": "选 3 个已有设计项目，每个项目抽出 12–15 个设计节点并标注它们指向的代码、测试与实验记录，形成人工基准图。实现依赖图检查器与回退器，在每个项目中注入 4 次审查失败：一次否定核心主张、一次否定方法选择、一次否定证据、一次否定测试覆盖。每次失败后记录检查器标记的 stale 工件，与人工基准对照。",
+        "data": "3 个项目共约 40 个设计节点、120 条依赖边、60 个派生工件；4 类审查失败共 12 次注入。",
+        "baselines": ["人工检查清单", "git revert 到上一提交", "依赖图检查器", "依赖图检查器去掉传递失效"],
+        "metrics": ["真实受影响工件的召回率", "误标 stale 比例", "回退后图一致性错误数", "回退耗时", "过期工件被引用次数"],
+        "duration": "2 周"
+      },
+      "falsification": "依赖图检查器漏掉超过 10% 的真实受影响工件，或误标 stale 超过 15%，或 12 次回退中有 2 次以上无法恢复到一致的图状态，则设计依赖图与回退机制不成立。",
+      "risks": ["设计节点与依赖边需要人工维护，维护成本可能超过收益。", "设计文本的主张边界模糊，节点切分不一致会导致图漂移。", "跨文件依赖只能看到显式引用，隐式依赖会漏检。", "回退可能覆盖用户在审查期间做的手工修改，需要先备份。"],
+      "needs_checking": ["设计主张能否稳定抽取为节点。", "代码与测试的依赖能否从仓库自动建立。", "回退快照与 Git 提交历史如何对应。"],
+      "questions_for_author": ["设计节点以段落、句子还是主张为单位？", "依赖边由作者手工声明，还是由工具推断？", "回退是否需要保留被否版本供审查追溯？"]
+    }
+  }
+]

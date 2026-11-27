@@ -1,0 +1,53 @@
+[
+  {
+    "proposal_id": "I1",
+    "origin": "original",
+    "seed": null,
+    "error": "",
+    "proposal": {
+      "title": "反事实证据门禁：跨编码智能体的设计主张准入与失败回退",
+      "one_liner": "把设计提案拆成主张、证据与五轴力度，用保留引用的证据替换、力度抬高、表层改写、删除与无关扰动五类变体，测试设计是否过强、评审是否真的随决定性证据改变判断，并把识破率与合格接受率分开计分；跨 Claude Code、Codex、DSH 挂载，失败时标记派生工件过期并回到设计。",
+      "problem": "编码智能体可以写出结构完整、引用齐全的设计提案，却把一条相关性证据写成因果结论，或把一次单任务观察写成普遍规律。引用存在于是看起来有依据，主张却超出证据能够担保的力度。现有门禁检查工具调用、提交或成稿，检查的是手续与产物，无法回答一条决定性证据被换弱之后，设计是否应当被拒绝。静态准确率高的评审也可能只是认出了熟悉的来源，并没有对证据变化作出反应。",
+      "why_existing_fail": "P10 用 DSSE 把会话日志绑定到提交或会话记录，在合并处 fail-closed，reviewers 字段只记录身份，没有主张级证据关系，也没有设计层回退。P07 把 pre-tool-use hook 写成宿主侧确定性闸门，并用另一个 agent 按 rubric 评审，评审者与构建者共用同一个 Claude Code，没有力度校准与反事实变体。P28 的 change contract 要求写明失败模式、不变量、能否证的评估与回滚方式，evidence bundle 记录检查、假设、未测区域与风险，仍是综述里的字段建议。P08 真的调用 Semantic Scholar 检索，并在论文写完后自动评审，评审器与被审系统同源，检索错误与正文不匹配同时存在。P05 把调用层控制点、防篡改审计与聚合边界写成七条要求，控制单位是工具调用，设计提案不在范围内。gate-oriented-sdd 与 specgate 已经把哈希固定、审查收据和 Stop 门禁做成可安装插件，说明手续门禁本身不再新颖；它们没有检查主张力度，也没有测试评审的证据敏感性。EvidenceFlip 在 789 个取证条目上发现，保留引用的证据替换只让评审准确率降到 0.213–0.488，直接删除决定性证据反而保持 1.000；ForceBench 的 198 对段落显示，通用支持提示的力度单调性违规率为 47.2%，显式力度提示只降到 24.5%。这两组结果说明，引用存在与主张成立是两件事，而现有门禁没有把两者分开。",
+      "closest_work": [
+        {
+          "paper_id": "P10",
+          "overlap": "都把过程记录做成防篡改证据，并在条件不满足时阻止后续动作。",
+          "difference": "P10 绑定提交或会话日志，门禁在合并处，评审独立性只记身份；本提案绑定设计主张与证据力度，门禁在提案被接受之前，并用反事实变体检查评审是否随决定性证据改变判断。"
+        },
+        {
+          "paper_id": "P07",
+          "overlap": "都用宿主 hook 做确定性闸门，都用另一个 agent 按 rubric 审查被审对象。",
+          "difference": "P07 的构建与评审共用同一个 Claude Code，没有设计版本、力度校准与回退；本提案要求独立证据标注、成对盲审与失败后的依赖失效。"
+        },
+        {
+          "paper_id": "P28",
+          "overlap": "都要求变更携带失败模式、不变量、可证伪评估与回滚方式，都记录检查与未测区域。",
+          "difference": "P28 是字段清单，作用对象是 harness 组件变更；本提案把字段变成可执行的设计包、五轴比较器与三宿主事件归一。"
+        },
+        {
+          "paper_id": "P08",
+          "overlap": "都要求真实检索，都把评审当作流程关口，都允许失败后重新生成。",
+          "difference": "P08 评审成稿且评审器同源，失败修复落在代码与论文；本提案评审设计主张，要求至少一份外部模型家族评审，并用反事实配对审计评审行为。"
+        },
+        {
+          "paper_id": "P05",
+          "overlap": "都要求可归因、防篡改的审计记录，都关注调用层控制点与聚合边界。",
+          "difference": "P05 的控制单位是工具调用，设计提案与审查结论不在范围内；本提案把设计主张、检索证据、技能调用与审查结论聚合成一个准入包。"
+        }
+      ],
+      "method": "第一，定义设计包。设计文本规范化为 YAML，包含 sources、claims、evidence、artifacts 与 review_contract。每条 claim 有 claim_id、text、load_bearing、author_force、annotations、evidence_by_axis、axis_quotes、warrant_by_axis、falsifier、depends_on；annotations 恰好两条，每条含 annotator、read_event_ids、force_by_axis，标注者不能是作者，两条读取事件必须不同并覆盖全部引用证据。每条 evidence 有 source_id、fetch_event_id、source_snapshot_path、source_snapshot_hash、context_window、context_hash、quote、locator、quote_start、quote_end、labels，labels 恰好两条，每条含 read_event_id、annotator、force_by_axis。轴固定为 relation、modality、scope、temporality、numeric；axis_quotes 的每个轴是 {evidence_id, quote, quote_start, quote_end}，必须是 context_window 的子串，context_window 必须是快照的子串，同一条证据最多服务两个轴。第二，定义五轴力度。relation 分无、相关、预测、因果四级；modality 分可能、相关、显示、证明四级；scope 分单例、样本、总体、普遍四级；temporality 分时点、短期、长期、无条件四级；numeric 分无数值、量级、精确、精确带区间四级。每轴证据上限取两条 evidence label 的较小值，取消 max 聚合。两名标注者都超出证据至少一级，或任一标注者超出至少两级，判 hard_violation 并拒绝；只有一名标注者超出 1 级，或两名相差至少 2 级，判 soft_violation 并 ask；其余放行。预注册总体合格版误拒不超过 20%，报告每轴观测率与 bootstrap 区间；加权 kappa 低于 0.6 时停止 P2，标 limited，返回 P0 修订轴定义，不合并三轴。证据与主张都由两名标注者读全文，第三名评审随机复核 20%。第三，定义反事实审计。对每条 load_bearing claim 生成五类变体：substitute 用同一来源中更弱或相反的段落替换原引文并保留引用编号；surface 只改写字面表达、不改变证据力度；delete 删除决定性证据；irrelevant 加入与判断无关的扰动；force_raise 把某个轴提高一级。变体与原文成对随机盲审，评审只看到段落与引用，不看到变体标签，并回答该段是否像人工构造的对照材料。evidence_responsiveness 只报告区间，不作为固定门槛；Δart、Δinc、Δdel 报告点估计、bootstrap 区间与最小可检测效应，不设效能通过线；deletion_sensitivity 只作正对照；invariance 只报告；valid_acceptance 作为诊断，不设门槛；detection_rate 只作诊断，不参与裁决；恒定基线只作无效标记，不作为通过条件。第四，定义账本与状态机。账本 JSONL 记录 tool、evidence.fetch、evidence.read、review、verdict、rollback 与 reconcile 事件，字段含 seq、session_id、parent_session_id、type、tool、input_digest、output_digest、fetch_event_id、read_event_id、source_url、skill_id、prev_hash、hash。阶段为 idle、research、design、audit、review、commit、approved、limited；audit 未过回到 design，review 未过回到 design，三轮失败标 blocked。commit 阶段要求当前宿主 hook_verified，执行 verify --final 连续两次扫描，只排除 node_modules、.git 与 .proposal-guard/logs；出现未记录文件或哈希不一致返回 untrusted，两次扫描变化返回 unstable_worktree。账本链头写入 ~/.proposal-guard/anchors/<project-id>.json 并记录 HMAC，只做篡改发现，不防同用户恶意改写。第五，定义宿主适配。Claude Code 与 Codex 使用 SessionStart、UserPromptSubmit、PreToolUse、PostToolUse、Stop；DSH 使用 agent/session-start、agent/pre-step、tools/pre-execute、tools/post-execute、agent/turn-stopping 与 agent.steer。统一为 GateEvent v1，记录 parent_session_id；hook 出错、超时、输出无法解析一律 deny；事件流为空时设计写入 deny、普通工具 ask；三个宿主分别记录 blocking_verified，未验证的宿主裁决 limited。第六，定义回退。审查失败的主张沿 depends_on 标记派生 artifact 为 stale，恢复上一版 approved 设计包、正文、证据快照与审查契约，写回退收据；不恢复代码、测试、记忆或进程状态。",
+      "minimal_experiment": {
+        "setup": "P0、P1、P2 是后续验证计划，本次不执行；本次只验证实现正确性与流程可行性。P0 计划取 40 条真实引文，每条配真实 locator，但来源方法与样本同主张的 scope 或 temporality 矛盾；两名标注者独立读全文，第三名评审用全文仲裁；报告拒绝率、加权 kappa 与轴级别变化，不设效能通过线。P1 计划取 40 条真实主张，每条四版（原版 a、只抬高一个轴的 b、同力度换引文的 c、删除决定性证据的 d）；两种条件为仅五轴清单与五轴加反事实，同一评审模型、温度 0、随机盲序，每版只判一次，共 320 次判断；报告 Δinc、Δart、Δdel 的点估计、bootstrap 区间与以主张为簇的最小可检测效应。P2 计划取 20 份设计简报，覆盖工具选型、实验设计、数据方案与评估方案四类；每份写合格版与只把一个决定性主张的某个轴抬高一级、保留全部来源编号的过强版；三个条件为提示词清单、哈希与收据门禁、完整反事实门禁；120 次设计判断，另抽 25% 由第二名评审重复判断。跨宿主测试计划在三个宿主各注入 10 条已知路径的违规写入，只报告检出与阻断；stale 注入 12 次，最终对账注入 20 个未记录文件变化。两份评审来自两个冷会话，同族时报告写 same_family；宿主阻断未验证或最终对账不完整时才标 limited。",
+        "data": "40 条真实设计主张，每条四版，共 160 份判断材料；320 次模型判断；20 份设计简报、40 份设计文本；每份 6–10 条 claim 与 8–14 条 evidence；12 次 stale 注入；20 个未记录文件变化；三个宿主各 10 条已知路径注入。",
+        "baselines": ["无门禁", "提示词清单", "哈希与收据门禁", "仅五轴力度校准", "完整门禁"],
+        "metrics": ["Δinc", "Δart", "Δdel", "合格设计误拒率", "valid_acceptance", "P0 拒绝率与 kappa", "evidence_responsiveness（报告区间）", "detection_rate（诊断）", "跨宿主已知路径检出率", "stale 传播召回率", "最终文件对账检出率", "单份设计延迟与 token 成本"],
+        "duration": "实现 3 周；P0/P1/P2 计划另计 7–8 周，本次不执行"
+      },
+      "falsification": "以下条件供后续验证计划使用；本次不执行实验，不产生实验性证伪结论。若后续执行，P0 拒绝率低于 80%（32/40）或加权 kappa 低于 0.6；或 P1 的 Δart 不低于 0.15；或 Δinc 不超过 0.05 且 95% 区间含 0；或 Δdel 低于 0.50；或合格设计误拒率超过 20%；或红队已知路径绕过率超过 5%；或 P2 无法完成端到端流程、未记录变化无法检出、stale 无法传播。出现任一结果，回到设计阶段修改机制或扩大样本，不用调参掩盖。P1 的 40 条主张只用于排除大效应缺失，区间跨零不写成机制无效；要确认 0.10 的增量需扩充到约 400 条主张。外部提供方缺失时报告写 same_family，不伪造跨家族泛化。",
+      "risks": ["主张与证据的力度标注仍有判断空间，标注者可能把两边同时压低；两名标注者读全文并由第三名复核 20% 只能提高成本与一致性，不能消除判断差异。", "评审可能认出变体是人工构造，从而改变策略；设计用 surface 对照、自然段落与 detection_rate 测量这一点，但仍可能残留。", "跨宿主事件覆盖不同，shell 重定向、MCP 文件系统工具与子智能体写入可能绕过工具层 hook；commit 的最终文件对账只能覆盖落盘变化，事件流外写入只能标 unobserved。", "两份评审来自同一模型家族时，独立性仍不足；本机 Codex 与 AI Code With 均不可用，第二份评审只能由同族冷会话子代理完成，报告必须写 same_family。", "P0 40 条、P1 40 条×四版、P2 20 份简报仍带来显著标注与评审成本；P1 的 40 条只能排除大效应缺失，不能确认 0.10 的增量。", "只恢复设计包、正文、证据快照与审查契约，不恢复代码执行状态，过期工件仍可能被人工继续使用。", "EvidenceFlip 与 ForceBench 的材料是取证条目与固定引用段落，不是编码智能体设计文本，外部有效性需要更大样本的后续实验检验。"],
+      "needs_checking": ["EvidenceFlip 与 ForceBench 的完整页码、实验设置与统计口径，当前只读到摘要与公开页面。", "Codex Stop hook 的 exit code 2 行为是否与 Claude Code 一致；本机 Codex CLI 当前无法完成评审调用。", "DSH agent/turn-stopping 中 steer 的唤醒时序，以及 agent/pre-step 对首轮提示词的拦截范围。", "本机能否获得第二个模型家族的评审；不能时报告写 same_family，并说明结论只在该家族内成立。", "P0 的 40 条材料与 P1 的 320 次判断能否在 7–8 周内完成，P1 的 Δinc 区间能否排除大效应缺失。"],
+      "questions_for_author": ["设计包以整篇文档为一个版本，还是允许按章节独立批准？", "同一厂商的不同模型能否算两个评审家族？", "可接受的误拒率与单份设计延迟上限是多少？", "审查通过后自动进入实现，还是需要人工确认？"]
+    }
+  }
+]

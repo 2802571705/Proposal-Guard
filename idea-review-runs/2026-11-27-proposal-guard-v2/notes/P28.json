@@ -1,0 +1,71 @@
+{
+  "paper_id": "P28",
+  "title": "Code as Agent Harness: Toward Executable, Verifiable, and Stateful Agent Systems",
+  "what_it_actually_does": "这是一篇 67 页的综述，把 code 当作智能体的运行基底，按 harness interface（code 用于 reasoning、acting、environment modeling）、harness mechanisms（planning、memory、tool use、Plan-Execute-Verify 控制、Agentic Harness Engineering）、scaling（多智能体协作、执行反馈、共享 harness 同步）、应用域与开放问题五部分组织 [p.2–6]。它不做实验也不提出新算法，产出是分类框架、11 张系统对照表与一组位置性主张：§3.4 把调试重述为 PEV 控制回路 [p.28–31]，§3.5 把 harness 自身当作可演化对象并提出受治理的变更流程 [p.31–34]。§5.2 用七个开放问题给出研究议程，覆盖 harness-level 评测与 oracle adequacy、executable 反馈之外的语义验证、无回归的自我演化、事务化共享程序状态、HITL 安全与可问责性 [p.61–66]。§5.1.1 对 Claude Code、Codex、GitHub Copilot coding agents、DeepAgents 等生产系统的 harness 构成做了具体拆解，并引用被调研系统的实测数字支撑判断 [p.50–52]。",
+  "problem": "code 从模型的输出目标变成智能体的操作基底之后，系统可靠性取决于外围 runtime：检索了哪些文件、暴露了哪些工具、允许几次重试、失败如何被总结、哪个 verifier 判定成功 [p.62]。现有评测只看最终任务是否成功，把基座模型能力、harness 质量、工具可靠性、反馈信息量与环境难度混在同一个数字里，无法定位失败来源 [p.62]。同时 harness 本身开始被自动优化（AutoHarness、Meta-Harness、AHE、Live-SWE-agent），这些变更由谁治理、如何避免自我改进时静默削弱安全性或在稀有问题上回退，缺少统一的观察视角 [p.53, p.63]。论文要解决的问题是给这一整套系统提供统一的概念框架与议程。",
+  "method": "综述构建方式：三层组织（interface / mechanisms / scaling）加两个横切主题（应用域、开放问题）[p.4–6]；每个小节采用固定结构，先给 paradigm 分类，再用代表系统对照表列 Method / Mechanism / Paradigm / Key Innovation，最后写 Discussion 提炼机制与评测依赖。Table 1–3 归类 interface [p.11–14]，Table 4–6 归类 planning 与 memory [p.18–27]，Table 7–11 归类 PEV 控制、AHE、MAS 协作设计、执行反馈收敛与共享状态 [p.30–44]。位置性构建集中在三处：§3.4 把既有 debugging 文献重述为 PEV 回路，planning 作为 contract formation、执行受 sandbox 与权限约束、验证交给 deterministic sensors [p.28–31]；§3.5 提出 AHE 的三层结构（deep telemetry、Evolution Agent、governed mutation）[p.31–33]；§4.3 主张共享代码基底是多智能体系统的收敛介质 [p.43–46]。没有文献检索协议、检索式、纳入排除标准、时间窗统计或编码一致性检查，只有一句“we organize the literature up to 2026 into three connected layers” [p.4]。",
+  "setup": "无数据集、无基线、无评价指标，全文没有实验。分析单位是被引系统与 benchmark，对照表的列定义见 Table 2 [p.12]、Table 3 [p.14]、Table 7 [p.30]、Table 8 [p.34]、Table 9 [p.37]。所有定量结果都转引自被调研系统自身的报告，例如 LingmaAgent 在生产环境全自动解决 16.9% 的内部问题、人工介入后达到 43.3% [p.52]；长程多智能体失败归因的 step-level 准确率在 14–53% 区间 [p.52]；early exit 在第一次生成后收敛的问题占 75–84% [p.46]。覆盖面为五个应用域：coding assistants、GUI/OS agents、scientific discovery、personalization、embodied agents [p.49]，正文引用编号至 478 条以上，参考文献表在最后一页被省略 [p.67]。",
+  "key_results": [
+    "三层框架展开为 10 个 interface 三级类目、5 组 harness 机制与 11 张系统对照表，覆盖 code 作为 reasoning、acting、environment 三种接口的全部形态 [p.8–16]。",
+    "明确区分三类要素：model-internal capabilities、system-provided harness infrastructure（tools、APIs、sandboxes、memory、validators、permission boundaries、telemetry、workflows）、agent-initiated code artifacts（agent 自己创建、执行、修改、持久化、共享的代码对象，如 regression tests、临时工具、可复用 skills、中间程序状态），并承认第三类相对未被充分研究 [p.3]。",
+    "code 的三条性质 executable、inspectable、stateful 被用作全书的判定标准，并给出 scope boundary：code 指 executable 或 machine-checkable artifacts，raw perception、physical state、human intent 与模型内部隐式推理不计入 [p.7]。",
+    "PEV 回路的三个环节各有具体机制：planning 作为 contract formation，AGENTS.md 风格指引、MCP 注册表、typed tool schemas、adapters、protocol gateways 让可用动作在执行前可检查 [p.30]；执行阶段由 sandbox 与权限分级约束状态迁移，不可逆或具有外部后果的动作必须经过 HITL 门禁 [p.30–31]；验证由 deterministic sensors 完成，包括 linters、parsers、compilers、type checkers、unit 与 integration tests、static analyzers、fuzzers、runtime monitors、CI [p.29, p.31]。",
+    "AHE 把 harness 演化做成工程流程：deep telemetry 让 evaluator 的任务级回归、tracing 的轨迹级归因与 policy gateway 的越界信号变成可比较的诊断 [p.32]；Evolution Agent 走 observe、diagnose、propose、evaluate、promote 五阶段，只在 held-out 任务或重放 trace 上不产生回归才 promote [p.32–33]；候选变更须在 sandbox 中评估、对照固定回归套件、记录可审计理由，触及权限边界、网络访问、凭据处理、部署行为与人工审核要求的变更必须先获 HITL 批准 [p.33]。",
+    "评测议程提出六维 harness-level 指标：trajectory efficiency（工具调用数、token、编辑次数、执行次数、wall-clock）、verification strength（测试覆盖、oracle 多样性、误接受率）、recovery ability、state consistency、safety compliance、replayability；并指出 oracle adequacy 是瓶颈，agent 可以靠弱测试套件通过可见测试 [p.62]。",
+    "验证议程主张把 pass/fail 单点信号换成带显式范围的 verification stack：unit 与 integration tests、property-based tests、fuzzers、static analyzers、type checkers、security scanners、runtime monitors、coverage reports、formal specifications、model-based critiques、human review，每件 artifact 都要声明它能验证什么、不能验证什么、提供多少置信度；每个被接受的动作应携带 evidence bundle，记录运行过的检查、保持的假设、未测区域与剩余风险，verification 由此成为 agent、harness、环境之间持续可检查的 contract [p.62–63]。",
+    "自我演化议程要求把 harness mutation 当作对安全关键 runtime 的代码变更：每次变更携带 change contract，写明修改哪个组件、针对哪个失败模式、预测什么改进、必须保持哪些不变量、哪项评估能否证它、如何回滚；配套 held-out 回归套件、安全不变量、canary 部署、回滚语义与“这次改动为何有效”的因果证据 [p.63]。",
+    "多智能体验证的既有做法被归纳为反自证原则：AgentCoder 的 Test Designer 独立于代码生成测试，QualityFlow 的 Test Quality Checker 在合成测试被用作反馈前先过滤，CANDOR 的 Panelists 依自然语言规格独立审 oracle 的正确性而不对照实现 [p.37]；test-gated convergence 是最有原则也最主流的收敛判据，其次才是共识收敛与安全、性能等专用判据 [p.41]。",
+    "HITL 应从偶发打断升级为持久 harness 状态：每次批准、拒绝、策略例外或审查纠正都要更新 permission rules、escalation policy、verification criteria 与后续 memory retrieval；高风险批准须记录提议的动作、展示的证据、揭示的风险、批准或拒绝的人、以及责任边界的变化 [p.64–65]。",
+    "生产侧证据：LingmaAgent 全自动解决 16.9%、人工介入后 43.3% [p.52]；长程失败归因的 step-level 准确率上限 53% [p.52]；early exit 75–84% [p.46]；生产 harness 同时成为训练数据的来源，Cursor 的 Composer 在真实使用轨迹上做在线强化学习 [p.52]。"
+  ],
+  "abstract_vs_body": {
+    "overclaims": [
+      "摘要把应用域列为 coding assistants、GUI/OS automation、embodied agents、scientific discovery、personalization and recommendation、DevOps、enterprise workflows 七项 [p.1]，正文 §5.1 只展开五个域并配有 Figure 12 [p.49]；DevOps 与企业工作流散见于 §4.4 与 §5.1.1 的段落，没有独立小节、没有对照表、也没有各自的开放问题。",
+      "摘要称本综述 “provides a unified roadmap toward executable, verifiable, and stateful AI agent systems” [p.1]，正文对应的 roadmap 是七个开放问题的研究议程 [p.61–66]，没有给出参考架构、接口定义或任何原型；把议程称作 roadmap 会让读者高估其工程可直接采用的程度。",
+      "摘要称 “To systematically study this perspective, we organize the survey around three connected layers” [p.1]，但正文没有交代系统综述所需的检索式、数据库、时间窗统计、纳入排除标准或编码流程，systematic 一词在正文找不到对应支撑 [p.4]。"
+    ],
+    "scope_gaps": [
+      "全书的判断建立在“code 是智能体基底”这一前提上，正文把适用范围限定为 executable 或 machine-checkable artifacts [p.7]；对工具调用链、自然语言规格、人类意图这类不可执行对象，结论要先转写成 code artifact 才成立，摘要没有提这个前置条件。",
+      "§5.2 的议程明确面向 long-horizon real-world environments [p.62]，而引用的定量证据多来自 SWE-bench 类任务与沙箱内交互 [p.50–52]；把这些证据外推到生产级长程治理需要额外论证。",
+      "摘要称 shared code artifacts support multi-agent coordination, review, and verification [p.1]，隐含共享状态已经可用；正文 §5.2.4 明确说事务化共享程序状态与语义冲突解决仍是开放问题，现有系统多依赖顺序交接、共享日志或纯文件状态 [p.64]。"
+    ]
+  },
+  "quality": {
+    "paper_type": "survey",
+    "evidence_strength": "medium",
+    "rigor": [
+      "分类框架内部一致：executable、inspectable、stateful 三条性质 [p.7] 在 interface、mechanisms、scaling 三层反复充当判据，Table 1–11 的列定义保持统一 [p.11–44]。",
+      "关键论断落到机制层面：PEV 三环节、AHE 五阶段、governed mutation 的批准条件、六维 harness 指标、evidence bundle 的字段都写清了，读者可以据此设计系统 [p.29–34, p.62–65]。",
+      "对自身证据的可靠性有反思：多处指出 planning 与 memory 的收益依赖执行环境、反馈质量、trajectory 预算以及 benchmark 是否真正考察长程依赖，测试不足、日志解析错误或数据污染会让报告增益失真 [p.21, p.25]。",
+      "缺少综述方法学：没有检索协议、纳入排除标准、文献计数与编码一致性检查，读者无法判断覆盖是否完整、是否存在选择性引用 [p.4]。",
+      "没有证据分级：同行评审论文、arXiv 预印本、厂商产品文档与公司白皮书并列引用，例如 Cursor 的 Composer 与 Anthropic 的 teams-using-Claude-Code whitepaper 被当作同等论据 [p.52]；正文没有区分这些来源的可核验程度。"
+    ],
+    "reproducibility": "low",
+    "red_flags": [
+      "67 页、引用 478 条以上、作者二十余位（UIUC、Meta、Stanford），却没有方法学小节，文献如何被选出完全缺位 [p.4]。",
+      "摘要列七个应用域，正文展开五个 [p.1, p.49]，覆盖面的表述与正文不一致。",
+      "大量论据来自厂商产品与技术报告 [p.52]，其中 AutoHarness、Meta-Harness、AHE、Live-SWE-agent 被当作 harness 可演化的主要证据 [p.53, p.63]，而这些工作与本文作者群高度重叠，独立证据不足。",
+      "arXiv 预印本，未经同行评审；正文自述文献覆盖到 2026 年 [p.4]，包含大量同年产品动态，时效性断言难以事后核验。"
+    ],
+    "tier": "medium",
+    "tier_reason": "作为领域地图它达到高质量综述水准：三层框架自洽、11 张对照表可供检索、对生产 harness 治理面的判断具体到机制与页码，并反复提醒自身证据依赖评测条件；作为证据合成它不合格：没有检索协议与纳入排除标准、没有文献计数、没有证据质量分级、参考文献表缺失导致引用无法核对。按 survey 档位评为 medium。"
+  },
+  "relevance_to_idea": "用户的想法是把“提案 → 真实检索与技能调用记录 → 设计哈希绑定 → 独立审查 → 审查失败回退设计”做成 Claude Code、Codex、DSH 三个宿主的统一门禁。这篇综述在四处与想法重叠，且重叠位置正好是用户设想为贡献的那一层。其一，变更契约：§5.2.3 已明确写出每次 harness 编辑应携带 change contract，写明修改哪个组件、针对哪个失败模式、预测什么改进、必须保持哪些不变量、哪项评估能否证它、如何回滚 [p.63]，用户的“审查失败回退设计”对应其中 rollback 与 falsifying evaluation 两个字段。其二，证据绑定：§5.2.2 要求每个被接受的动作携带 evidence bundle，记录运行过的检查、保持的假设、未测区域与剩余风险，并把 verification 定义为 agent、harness、环境之间持续可检查的 contract [p.62–63]，用户设想的“记录真实检索与技能调用”落在 evidence bundle 的内容范围内，设计哈希相当于给这份证据加一个内容寻址标识。其三，独立审查：正文把独立验证写成反自证原则，AgentCoder 独立生成测试、CANDOR 依自然语言规格独立审 oracle [p.37]，并把 independent verification 列为后续方向 [p.63]。其四，权限与问责：§5.2.5 要求高风险批准成为可审计的状态迁移，记录提议动作、展示证据、揭示风险、批准人、责任边界变化，并把 HITL 从偶发打断改造成持久 harness 状态 [p.64–65]，跨宿主门禁正是这一条的工程形态。可以主张的差异点有三处，正文均未出现：门禁作用在提案与设计阶段，正文的 change contract 作用在 harness 组件、§3.4.2 的 contract 作用在单次状态迁移；门禁横跨三个 runtime，正文的多智能体与共享状态讨论限于单一程序世界 [p.43–46, p.64]；设计哈希作为提案与派生代码、测试、记忆条目之间的可回滚基准，正文只把 rollback 列为变更契约的一个字段而未给出机制 [p.63]。",
+  "limitations": [
+    "作者承认：多数评测只测最终任务成功，混淆基座模型与 harness 的贡献，oracle adequacy 尚未解决 [p.62]；执行反馈会制造虚假的正确感，绿测试不等于完整规格 [p.62]；harness 自演化只在窄设置中被 AutoHarness、AHE、Live-SWE-agent 演示过，稳定性与回滚语义仍然缺失 [p.53]；多智能体在共享仓库上的状态同步仍是开放问题 [p.64]；多模态 code-harness 与 harness 工程作为一门科学都尚未成形 [p.65–66]。",
+    "我看出的：没有检索协议与纳入排除标准，无法判断覆盖完整性，也无法排除选择性引用，67 页的篇幅让“未被引用即未被考虑”的风险无从评估 [p.4]。",
+    "我看出的：缺证据分级，被引数字（16.9% 与 43.3%、14–53%、75–84%）只给结论不给实验条件与任务分布，读者无法判断可迁移性 [p.46, p.52]。",
+    "我看出的：被调研系统的冲突结论没有被裁决。正文一面把 test-gated convergence 称为最有原则的收敛判据 [p.41]，一面指出测试套件不可靠、agent 会针对错误信号做优化 [p.62]，两处对“以测试作为门禁”的建议方向相反，正文没有给出取舍判据。",
+    "我看出的：变更契约与 HITL 问责停留在字段清单层面，没有讨论证据完整性如何保证、谁有权判定不变量已被保持、跨组织部署时责任边界如何映射成系统状态、以及审查者本人出错时的追溯路径 [p.63–65]。",
+    "我看出的：全文没有成本分析。permission 分级、回归套件、canary 部署、evidence bundle 都会提高每次动作的开销，正文只在 trajectory efficiency 中把 token 与 wall-clock 列为待测指标 [p.62]，没有给出开销与收益的权衡。",
+    "未读部分：参考文献表在正文中被省略 [p.67]，引用无法核对；§2.3.3–2.3.4、§4.1.3、§4.3–4.4 与 §5.1.2–5.1.5 只读了标题、表格与关键段落，未逐段通读；Figure 3 时间线（p.9）与 Figure 10–11 的图内细节未逐一核对。"
+  ],
+  "open_questions": [
+    "把 change contract 从 harness 组件级上移到提案级需要补哪些字段：提案的“不变量”如何形式化到可被机器检查，而不停留在自然语言声明 [p.63]。",
+    "evidence bundle 的内容寻址如何定义才既稳定又可回滚：哈希对象是提案文本、检索记录、技能调用序列，还是审查裁决，四者的组合方式决定回滚粒度 [p.62–63]。",
+    "跨宿主门禁如何在三个 runtime 的权限模型之间映射：正文指出同一命令在一次性 sandbox 与生产仓库中风险不同，权限应取决于参数、环境状态、数据敏感度与预期副作用 [p.64]，跨宿主抽象必须携带这些上下文。",
+    "独立审查者的资格与利益冲突如何界定：CANDOR 用自然语言规格审 oracle 以避开实现污染 [p.37]，而在提案审查中规格本身就是待审对象，独立性的参照点需要另行设计。",
+    "提案层的回归套件如何构造：正文的 held-out 回归针对 harness 变更 [p.33]；提案审查失败后回退设计时，是否要同时回退由该提案派生的代码、测试与记忆条目 [p.64]。",
+    "若门禁由 LLM 担任审查者，如何避免审查者与被审对象共享同一失败模式：正文只把 human review 列为 verification stack 中的一件 artifact [p.62]，没有讨论自动化审查者的校准与误判责任。"
+  ]
+}

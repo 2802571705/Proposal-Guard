@@ -1,0 +1,95 @@
+{
+  "proposal_id": "I2",
+  "reviewer": "subagent",
+  "model": "deepseek-v4",
+  "family": "deepseek",
+  "error": "",
+  "review": {
+    "overlap": [
+      {
+        "paper_id": "P10",
+        "title": "Agentic process evidence",
+        "what_it_actually_does": "提出 APE：把一次过程涉及的 agent session 日志按 SHA256 绑定到过程产出（提交、评审判决或日志本身），用 in-toto Statement v1 载荷套 DSSE 信封签名，生成 process evidence（[p.7][p.10]）。session log 必填 sessionId、provider（harness 名称与版本、agent、languageModels 的请求值与解析值）与 timeline 事件（beforeSubmitPrompt、agentThought、preToolUse、postToolUse、afterAgentResponse）（[p.6]）。predicate 内固定 processType、providers、sessionsLogs（每份带 uri 与 digest）、tools、contextArtifacts（带 tags 与 digest）、custom、result、intents、processSummary、owner、reviewers 与起止时间（[p.7][p.8]）。gate 在 merge、deploy 等检查点验证签名、predicateType、subject 与每份日志摘要，再按 Policy as Code 规则与可选的 semantic policy 引擎判定放行、拦截或升级，语义判定另存为 alignment evidence（[p.11]）。全文没有实现、没有实验，附录示例自述为构造值（[p.9][p.21]）。",
+        "overlap": "结构上最接近：本提案的 ReviewAttestation 与 P10 的 process evidence 是同一形状（签名信封加有类型的 predicate 加内容寻址的日志摘要），门禁校验的字段集合（签名、predicateType、subject、digest）也相同；本提案的 reviewers、context_digest 与 P10 的 reviewers、contextArtifacts.digest 直接对应；两者都把判定与证据拆成两份签名对象。",
+        "difference": "P10 只记录评审者身份与上下文摘要，不校验独立性，没有 family、shared_session、builder_relation，也没有拒绝规则；P10 的语义判定明确交给未指定的第三方引擎（[p.11]），本提案把判定写成四条确定性规则，并声称要测量同源与跨源评审在缺陷召回上的差异。P10 自述只描述组件、不报告运行（[p.9]），本提案要做对照实验。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P07",
+        "title": "Agents All the Way Down; A Methodology for Building Custom AI Agents from Substrate to Production",
+        "what_it_actually_does": "提出五阶段方法论：P1 把 LLM 当作软件组件（tools → system → messages 的缓存前缀），P2 建立 building blocks 词汇，P3 用通用 code agent 搭原型，P4 把原型收敛成 CLI 交付（Turtle pattern），P5 用另一个通用 agent 拿 scenario、目标 CLI、rubric 驱动被构建的 agent，返回逐条 pass/fail 与证据引文（[p.9][p.19]）。主要证据是单一案例 AAC（[p.28][p.29]）。作者自己指出 P5 的独立性没有制度保障：AAC 的 P3 与 P5 由同一个 Claude Code 驱动，构建者与评审者没有分离、没有盲评、rubric 作者与实现者没有分离（[p.16][p.27]），pass/fail 也没有与人类判定做一致性检验（[p.19]）。",
+        "overlap": "都把评审写成可执行流程，都要求逐条判断与证据引文；本提案要补的正是 P07 自己承认缺失的那一环（评审者与构建者分离）。",
+        "difference": "P07 没有身份声明字段、没有门禁拒绝规则、没有同源与跨源的对照测量；它的 P5 是让 agent 驱动被测 agent 产出行为评测，本提案是让独立声明主体审查设计文本。P07 把独立性列为未解决问题（[p.19]），本提案把它当作待交付的机制并声称要测量收益。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P08",
+        "title": "Towards end-to-end automation of AI research",
+        "what_it_actually_does": "把 The AI Scientist 与 The Automated Reviewer 接成闭环：生成侧完成想法生成、实验执行、论文写作，评审侧由 o4-mini 按 NeurIPS 指南输出五项评分、优缺点与接收或拒绝决定，五次独立评审再由一个扮演 area chair 的模型汇总为 meta-review（[p.3][p.9]）。评审器在 ICLR OpenReview 数据上校准，balanced accuracy 0.69±0.04（截止前）与 0.66±0.03（2025 截止后），人类一致性分别为 0.66 与 0.67（[p.3]）。错误结构相反：自动评审器 FPR 0.45（截止后 0.52）、FNR 0.17，人类 FPR 0.17、FNR 0.52（[p.3]）。生成侧用 o3、Claude Sonnet 4、GPT-4o，评审用 o4-mini（[p.7]）。三篇生成稿投 ICLR 2025 的 ICBINB workshop，一篇越过平均接收阈值，该 workshop 接收率 70%（[p.3][p.4]）。",
+        "overlap": "都把自动评审器当作流程关口，都比较评审器与人类的判定质量，都出现同族或近族模型审查同族产出的配置。",
+        "difference": "P08 只报告总体准确率与 FPR、FNR，没有把模型家族与上下文隔离当作自变量，也没有声明或校验评审者身份；它回答的是自动评审器与人类的错误结构不同，没有回答同源评审是否共享盲点。本提案把家族与上下文隔离做成可拒绝的门禁条件，并声称测量召回率差异。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P03",
+        "title": "MetaGPT: Meta Programming for A Multi-Agent Collaborative Framework",
+        "what_it_actually_does": "把软件公司标准作业流程编码成五个角色的提示序列，交接物为结构化文档，通信走共享消息池加发布订阅；Engineer 写完代码后自行编写并运行单元测试，失败则结合 PRD、设计文档与执行记忆调试，最多重试 3 次（[p.4][p.5][p.6]）。HumanEval 与 MBPP 的 Pass@1 为 85.9% 与 87.7%，对应 GPT-4 后端（[p.7]）。加入可执行反馈后 HumanEval 提升 4.2 个百分点、MBPP 提升 5.4 个百分点，人工修改从 2.25 次降到 0.83 次（[p.9]）。角色消融只保留 Engineer 时可执行性 1.0、人工修改 10 次（[p.9]）。",
+        "overlap": "都有角色分工与质量检查环节，都把检查结果回灌到流程里；本提案把 P03 的 QA 当作同源评审的一个实例。",
+        "difference": "P03 的 QA 与生成在同一条流程内，QA 的判据是单元测试执行结果这类确定性信号，不涉及评审者身份声明；本提案要求评审方是独立的声明主体，并按身份规则拒绝，测量对象是缺陷召回这类语义判断。P03 的结果说明同源检查配合可执行反馈能带来稳定增益（[p.9]），与本提案同源评审必然漏缺陷的前提存在张力。",
+        "read_full_text": false
+      },
+      {
+        "paper_id": "P18",
+        "title": "LlamaFirewall: An open source guardrail system for building secure AI agents",
+        "what_it_actually_does": "Meta 开源的 guardrail 框架：把 PromptGuard 2（DeBERTa 分类器，86M 与 22M）、AlignmentCheck（用较强的 LLM 做 few-shot 判断，输入用户目标、截断后的执行 trace 与当前动作，判断这一步是否偏离原目标）、CodeShield（Semgrep 规则加正则的在线静态分析）编成可配置的 policy pipeline，在 agent 读入不可信内容、准备动作、写出代码的位置分别拦截（[p.4][p.8]）。AgentDojo 97 个任务、10 个模型各跑两遍的静态 trace 回放：无防护 ASR 17.63%、utility 47.73%；只加 PromptGuard 2 86M 时 ASR 7.53%、utility 47.01%；只加 AlignmentCheck 时 ASR 2.89%、utility 43.09%；两者组合 ASR 1.75%、utility 42.68%（[p.9]）。",
+        "overlap": "都把动作发生前能够拒绝的检查点做成独立组件，都关心判定错误带来的代价（P18 按固定 3% utility 损失选阈值，[p.7][p.9]）；P18 的 AlignmentCheck 是 LLM 审查 LLM 的单步行为，与本提案的审查者与被审对象关系属于同一类问题。",
+        "difference": "P18 审查运行时动作与注入攻击，本提案审查设计文本与评审者身份；P18 没有身份声明、没有家族字段、没有门禁拒绝规则，也没有测量同源审查的盲点。P18 的开放问题里已经提出，做成框架里的一个 scanner 与做成跨宿主独立层在系统贡献上差别在哪里（[p.2][p.4]），并把 guardrail 与 agent 可能同源（都用 Llama）列为未做交叉验证的风险（[p.18]）。",
+        "read_full_text": false
+      }
+    ],
+    "no_overlap_note": "",
+    "abstract_body_mismatches": [
+      "P08 摘要称生成稿 passed the first round of peer review（[p.1]），正文实际是三篇中一篇的评分越过接收率 70% 的 ICBINB workshop 的平均接收阈值，按事先约定评审后一律撤稿，没有发生正式的接收决定；Fig. 2 图注写成 accepted via peer review，比正文措辞更强（[p.3][p.4]）。",
+      "P08 摘要称自动评审器 performing on par with human reviewers（[p.1]），正文的 balanced accuracy 相近掩盖了相反的错误结构：自动评审器 FPR 0.45、截止后 0.52，人类 0.17；自动评审器 FNR 0.17，人类 0.52（[p.3]）。",
+      "P08 摘要称两种设置都 automatically test, report on and evaluate（[p.1]），正文的投稿流程在每个阶段都经过人工筛选（主题契合、代码是否正确实现想法、格式正确），三篇是筛出来的（[p.3]）。",
+      "P10 摘要称 APE enables Policy-as-Code control over the agentic processes, allowing for human in the loop only when it is needed（[p.1]），正文没有任何一处演示门禁或 semantic policy 的实际判定，并明说只描述组件、不报告运行（[p.9]），语义引擎的准确率被推回各引擎自身（[p.11]）。",
+      "P10 摘要称 the protocol is aligned with the relevant regulations（[p.1]），附录 A 反过来声明采用该协议不构成合规证书，相关条款要到 2027 年 12 月与 2028 年 8 月才适用（[p.16]）。",
+      "P07 摘要称 One corollary falls out for free: multi-agent orchestration is just CLI composition（[p.1]），正文 §5.4 列出六处该推论失效的地方，并承认可持久挂起的工作流、typed handoff schema、递归深度预算属于框架才有的真实能力（[p.25][p.26]）。",
+      "P07 摘要把 P5 称为 a novel quality-assurance discipline（[p.1]），正文承认 Reflexion 已经预示了 verbal feedback 那一面，本文新增的是命名与在五阶段序列中的定位（[p.19]）。"
+    ],
+    "causes_of_death": [
+      {
+        "reason": "因果前提站不住：跨源评审相对同源评审的召回提升最可能不足 10 个百分点，甚至测不出差异，协议随之退化为一份无人验证的表格。",
+        "basis": "本提案用来立论的 P08 证据是自动评审器偏宽松：FPR 0.45 到 0.52、FNR 0.17，人类 FPR 0.17、FNR 0.52（[p.3]）。这组数字说明的是判定阈值与校准位置不同，不能推出同族模型共享盲点；而且 P08 的生成侧包含 Claude Sonnet 4，评审侧是 o4-mini，同一实验里的家族关系本身并不整齐（[p.7]）。另一侧的 P03 显示，同一条流程内的同源 QA 配合可执行反馈把 HumanEval 提升 4.2 个百分点、MBPP 提升 5.4 个百分点（[p.9]），同源检查并不必然漏掉缺陷。缺陷类型（无来源主张、不可证伪断言）属于语义判断，提示词与 rubric 的影响很可能大于家族多样性带来的影响，因此 10 个百分点的门槛在最便宜的实验里很容易落空。",
+        "source": "inference"
+      },
+      {
+        "reason": "独立性声明无法被门禁验证，unknown 成为常态后门禁退回人工确认，可机器校验这一前提消失。",
+        "basis": "ReviewAttestation 的十个字段里，provider、family、shared_session、builder_relation 都由评审方自己填写；签名只保证载荷由某个密钥签发、内容未被改动。P10 正文写明：有效签名不证明每个相关事实都被写入，也不证明载荷里的声明为真，这份信任落在采集方（[p.10]）；采集方式各有限制，session 没进入采集器就是缺失，缺失不算通过（[p.10]）。本提案的风险一节自己也列出家族标签不公开、context_digest 只能证明材料集合。按提案的规则，无法验证即标 unknown 并转人工，于是门禁的拒绝能力取决于评审方的诚实程度，而提案要解决的正是评审记录里只有一个名字的问题。",
+        "source": "inference"
+      },
+      {
+        "reason": "注入缺陷与人工基线本身不可靠，三方比较的结果无法解释，做完了也得不出可写的结论。",
+        "basis": "提案的四类缺陷（无来源主张、不可证伪断言、方法缺口、忽略反例）需要判断力才能认定，严重度标注更依赖标注者。P08 承认投稿前的人工筛选包含代码是否正确实现了提出的想法这类需要判断力的步骤（[p.3]）；P03 的人工可执行性只有一个 1 到 4 的总分，正文没有评分者数量、盲评说明与一致性检验（[p.7]）。当人工组的标注本身带噪声时，跨源组与人工组的召回率差值会把标注噪声算进独立性效应里，而 60 个缺陷、两名评审的规模不足以把这两种方差分开。",
+        "source": "paper"
+      }
+    ],
+    "feasibility": {
+      "bottleneck": "最可能卡在两处：跨厂商评审方的可比性，以及 family 字段的取得。提案的 I1 规则要求 family 与构建者不同，但厂商不公开家族归属，模型别名与路由还会让实际服务的版本漂移（P10 的做法是同时记录请求值与解析值，[p.6]）；跨源组要用两家厂商的模型，两家在能力、拒答策略与输出格式上不同，评审差异无法只归因于家族。人工组 30 份文本双人标注约 40 小时（提案风险一节自述），加上缺陷位置与严重度标注，实际工时会被低估，而这一步恰好是判断跨源收益的参照。",
+      "workaround": "把可验证的事实从评审方的声明挪到门禁自己的观测：两份互不可见的评审材料由门禁生成并计算哈希，session 由门禁签发并记录，评审方只签收回执，context_digest 与 shared_session 于是变成门禁可核对的事实。family 用作者维护的 provider 加 model 字符串映射表，未收录一律记 unknown，并把结论限定在实际可达的两三个家族。人工组先缩到 12 份文本，由两人标注后计算一致性，把无法达成一致的缺陷剔除，先保证标签可信再扩大样本。"
+    },
+    "cheapest_falsification": {
+      "experiment": "取 20 份设计文本，每份注入 2 个缺陷（无来源主张与不可证伪断言各一），共 40 个缺陷。设四组：单评审者；同族双评审（同一家族的两个提示变体，协议字段全部填写）；同族双评审但明确要求独立判断、不共享上下文（指令组）；跨厂商双评审。四组共用同一 rubric、同一预算（每组两次调用）、同一输出格式，评审材料由脚本生成并记录哈希，模型版本固定。另设同一模型两次采样组，用来把家族多样性与重复采样的收益分开。",
+      "compare_against": "同族双评审与指令组；跨厂商双评审；单评审者作为能力下界；同一模型两次采样作为自一致性对照。",
+      "metric": "缺陷召回率与误放率（在固定误放率下比较召回，或同时报告召回与误放率两点）；同族组与跨源组各自漏掉同一缺陷的比例（用 phi 相关衡量错误相关性）；两次采样组与跨厂商组的召回差值。",
+      "kill_if": "跨厂商组相对同族组的召回提升不足 10 个百分点，或提升的自助法置信区间跨零；或指令组与跨厂商组相差不足 3 个百分点，说明收益来自提示词的差别，独立性规则本身没有贡献；或同族组漏掉同一缺陷的相关性并不高于跨源组。",
+      "continue_if": "跨厂商组召回提升至少 10 个百分点且置信区间不跨零，同族组漏掉同一缺陷的相关性显著高于跨源组，同时指令组明显低于跨厂商组。",
+      "est_days": "3"
+    },
+    "questions_for_author": [
+      "family 与 shared_session 这两个字段由谁产生、由谁核对？如果评审方自述、门禁只能验证签名，unknown 会占多大比例？请给出一个不依赖评审方诚实填写的验证路径。",
+      "P08 的自动评审器 FPR 0.45 到 0.52、人类 0.17（[p.3]），这组数字对应阈值与校准位置，无法推出同族共享盲点。你的规则要成立，需要跨源组在固定误放率下召回更高；如果跨源组的收益只是因为换了一个更严格的模型，你的协议还剩下什么？",
+      "在 P10 的 process evidence 上增加 family、shared_session、builder_relation 三个字段并写四条 OPA 规则，与你的方案差别在哪里？具体到判定，评审方与构建方同属一个机构、模型家族不同时，你的 I3 判 independent，依据是什么？"
+    ]
+  }
+}

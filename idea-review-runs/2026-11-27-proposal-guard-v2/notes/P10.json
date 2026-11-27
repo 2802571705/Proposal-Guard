@@ -1,0 +1,67 @@
+{
+  "what_it_actually_does": "论文提出 APE（Agentic Process Evidence）：把一次业务过程（例如一次提交）所涉及的 agent session 日志按 SHA256 摘要绑定到该过程的 subject 上，用 in-toto Statement v1 载荷套 DSSE 信封签名，生成 process evidence [p.7][p.10]。配套分三层：runtime 侧用 harness hook、读取 harness 自带 transcript 或代理三种方式采集日志，并在过程结束时签名上传；registry 侧按内容寻址保存日志与证据，支持从结果反查证据、从证据反查日志、从工具或模型反查日志；gate 侧在 merge、deploy 等检查点验证签名、predicateType、subject 与每份日志摘要，再按 Policy as Code 规则与可选的 semantic policy 引擎判定放行或拦截 [p.9][p.10][p.11]。语义策略的判定另存为 alignment evidence，其 predicate 记录被评估的日志、策略、评估器与版本、判定结果 [p.11]。作者给出 session log 与 evidence 的字段表，并定义四个 profile：human-in-the-loop 开发、autonomous 开发、code review、customer success [p.6][p.8][p.12]。论文自述只描述组件、不报告实际运行 [p.9]，附录示例自述不是部署抓取 [p.21]。",
+  "problem": "git log 只记录改了什么，不记录哪个 model、哪些 tool 与 MCP server 参与、谁批准，而 agent 及其运行设备在 session 结束后消失，信任无处附着 [p.1][p.2]。作者把由此产生的程序性问题列为供应链攻击面、组织策略合规、task-alignment 三项 [p.1]，并指出当前控制（rule file、hook、tool 边界检查、allow-list）都位于 harness 内部，也就是位于 blast radius 之内：session 未曾加载规则，或采集器未曾看到拒绝，提交照样产生，提交本身也不显示策略曾经生效 [p.3]。现有 in-toto、SLSA、DSSE 能签声明，OPA 能判策略，SPDX、CycloneDX 与 AI BOM 能列组件，缺的是把 session 和它影响的提交连起来的那条记录 [p.3][p.4]。",
+  "method": "方法分三层。第一层是 session log：必填 sessionId、provider（harness 名称与版本、agent、languageModels 的请求值与实际解析值）与 timeline（至少一条事件，事件类型包含 beforeSubmitPrompt、agentThought、preToolUse、postToolUse、afterAgentResponse）[p.6]。第二层是 process evidence：subject 为过程产出（提交 sha、review 判决或 session 日志本身），predicate 内固定 processType、providers、sessionsLogs（每份带 uri 与 digest）、tools、contextArtifacts（带 tags 与 digest，可给 uri 或内联）、custom（baseCommit、requirements、ticket 等）、result、intents、processSummary、owner、reviewers 与起止时间 [p.7][p.8]。第三层是判定：确定性策略比较 predicate 上的字段；语义策略读取被引用的日志，用 decision model、自然语言推理或 LLM as judge 回答「agent 是否遵循开发策略」「是否看过必要上下文」这类无法靠比较两个字段解决的问题 [p.5][p.11]。采集点被明确当作信任边界，日志存储与签名密钥放在 agent 能调用的工具之外，代理方式只看得见经过它的调用 [p.10]。",
+  "setup": "没有实验设置。交付物是一份格式规范、四张 profile 字段表和一个配套仓库的 predicate 定义 [p.12][p.14]。附录 C 的 JSON 示例全部为构造值（Cursor 3.5.33、cursor-agent 1.0、Claude Opus 4.8、commit bf02510 等），作者明说这些示例只演示语句形状，不是部署抓取 [p.21]。唯一的横向比较是 Table 4 对四个 profile 的字段差异逐项对照 [p.13]；与既有工作的对照以文字差异说明完成，涉及 in-toto、SLSA、DSSE、Sigstore、SPDX、CycloneDX、TRACE v0.2、OPA [p.4]。没有基线、数据集、指标或测量。",
+  "key_results": [
+    "给出 session log 字段表：sessionId、parentSessionId、affectedEntities、provider 三层（harness、agent、languageModels）、timeline 事件与时间戳 [p.6]",
+    "给出过程证据的五项内容：agent identity、execution traceability、process provenance、integrity、policy context，并声明签名覆盖声明的每个字段 [p.7]",
+    "明确 gate 的失败语义：GitHub 的 required status check 必须 fail，skipped 或 neutral 会被算作通过；GitLab 的证据任务必须进入 Pipelines must succeed 所查询的 pipeline [p.11]",
+    "把语义判定与过程证据分离，alignment evidence 作为另一份签名对象，subject 指向过程标识或 session 日志，predicate 记录策略、评估器与版本、policyResults [p.11]",
+    "四个 profile 的字段差异完成：human-in-the-loop 与 autonomous 用 code-development，code review 增加 custom.changeProfile 与 custom.pullRequest，customer success 以工单号作 subject 并可省略 sessionsLogs [p.12][p.13]",
+    "附录 A 逐条摘录 EU AI Act 第 12、14、16、19、26 条、AISVS 12.1.1 与 12.4.2、CRA、ISO/IEC 42001，并声明采用该协议不构成合规证书 [p.16][p.17]"
+  ],
+  "abstract_vs_body": {
+    "overclaims": [
+      "摘要说 APE「enables Policy-as-Code control over the agentic processes, allowing for human in the loop only when it's needed」[p.1]；正文没有任何一处演示门禁或 semantic policy 的实际判定，并且明说只描述组件、不报告运行 [p.9]，semantic policy 引擎的准确率被推回各引擎自身、称为 context-dependent [p.11]。",
+      "摘要说「the protocol is aligned with the relevant regulations」[p.1]；附录 A 反过来声明采用该协议不构成合规证书，EU AI Act 相关条款要到 2027 年 12 月和 2028 年 8 月才适用，且这些条款「do not automatically govern the development tool that produced some other product」[p.16]。"
+    ],
+    "scope_gaps": [
+      "「tamper-evident」的成立范围限于已经采集到的日志字节：删除、漏采、采集点被绕开都不在防护内，正文承认信封不防删除、缺失不等于通过 [p.7][p.10]，摘要未提。",
+      "摘要自述不讨论规模问题（not addressing scale）[p.1]，正文也确实没有日志体积、存储成本、门禁时延的任何估算。",
+      "四个 profile 的示例全部为构造值，没有一条来自真实部署 [p.21]；provider.harness 的示例只出现 cursor 一种产品 [p.6]，跨 harness 的字段归一没有验证。",
+      "门禁只做拦截与升级，过程证据判负之后如何回退或重做不在讨论范围 [p.11][p.14]。"
+    ]
+  },
+  "quality": {
+    "paper_type": "position",
+    "evidence_strength": "low",
+    "rigor": [
+      "对签名能证明什么写得很克制：签名只证明某个配置好的签名者产出了不可变载荷，不证明相关事实都被收录，也不证明载荷内的陈述为真 [p.4]；采集点的信任被显式归给 collector [p.10]。",
+      "字段级规范完整，四个 profile 各有必填项、示例与一份填好的 JSON [p.8][p.12][p.13]。",
+      "没有 threat model 章节：对手是谁、collector 被攻破怎么办、签名密钥如何管理、日志内容被 prompt injection 污染时语义判定会不会被操纵，均未分析。",
+      "与最接近的 TRACE v0.2 只有一段文字区分，没有字段级映射，也没有互操作测试 [p.4]。",
+      "示例 JSON 未与真实抓取核对：C.1.1 中 Write 事件的 postToolUse 把 path_hashes 填成 e3b0c442…，这是空文件的 SHA256，与「写入 rate_limit.py」的语义矛盾 [p.23]。"
+    ],
+    "reproducibility": "low",
+    "red_flags": [
+      "全文无实现、无实验、无评测指标，作者自己写明不报告运行 [p.9]",
+      "示例自述不是部署抓取 [p.21]，且 C.1.1 的 Write 事件摘要等于空文件摘要 [p.23]",
+      "最吃重的语义判定（task-alignment、mandatory context）交给未指定的第三方引擎，准确率与误判代价均未测 [p.11]",
+      "作者来自 JFrog，predicateType 指向 jfrog.com 域名 [p.8]，规范与配套仓库由该厂商维护 [p.14]"
+    ],
+    "tier": "low",
+    "tier_reason": "作为规范型立场文章，问题陈述与字段定义清楚，对签名边界的说明相当克制；但全文没有实现与评测，最吃重的语义判定没有准确率证据，示例均为构造值，摘要仍然宣称已实现策略控制与合规衔接。按 position 类的标准，论证在对抗性问题与互操作上留有空洞，只能定 low。"
+  },
+  "relevance_to_idea": "用户的想法是为 Claude Code、Codex、DSH 做跨宿主提案门禁，记录真实检索与技能调用，绑定设计哈希与独立审查，审查失败回退设计。P10 与其中四项直接重合。其一，以提交为 subject、把影响它的全部 session 日志按摘要绑定、在 merge 处 fail-closed 拦截，这正是提案门禁的骨架 [p.7][p.11]。其二，作者列出的查询中有一条「Mandatory context, had the agents seen the needed context for the process?」[p.5]，与「记录真实检索与技能调用」是同一个待验证命题，并且他们把它归入语义策略、交给 LLM as judge 一类引擎 [p.11]。其三，contextArtifacts 带 tags（policy、guideline）与 digest [p.8]，与「绑定设计哈希」是同一手法，只是被绑对象换成策略与指南。其四，reviewers 字段与 code review profile 对应「独立审查」，但只记录身份，不验证审查者与被审对象的独立性 [p.8][p.12]。可借鉴的是字段设计与失败语义：证据缺失、签名不符、日志摘要不符一律按 fail 处理，skipped 与 neutral 不算通过 [p.11]；语义判定另存为 alignment evidence，与过程证据解耦 [p.11]。P10 没有覆盖的是跨宿主归一（示例只有 Cursor 一种 harness）[p.6]、审查失败后的回退与重做、以及「检索确实发生过」这一事实的可验证性。",
+  "limitations": [
+    "作者承认：只描述组件，不报告实际运行 [p.9]",
+    "作者承认：DSSE 信封不防删除 [p.7]",
+    "作者承认：有效签名不证明每个 session 都被上报，也不证明记录的事件为真，这份信任落在 collector [p.10]",
+    "作者承认：采集方式各有限制，session 未曾进入采集器就是缺失，缺失不算通过 [p.10]",
+    "作者承认：该 predicate 不检测工具、harness、模型或 MCP server 被攻陷，只让已采集事件可以从结果反查 [p.14]",
+    "作者承认：task-alignment 不解决组织策略本身是否正确 [p.14]",
+    "作者承认：semantic policy 引擎依赖上下文，各有自己的准确率 [p.11]；附录 A 声明采用协议不构成合规证书 [p.16]",
+    "我看出来的：缺少 threat model，采集器与签名密钥的信任建立、日志内容的注入式污染、证据重放都没有分析",
+    "我看出来的：跨 harness 的字段归一没有验证，provider.harness 只在一个产品上举例 [p.6]，Claude Code、Codex、DSH 三宿主共存的情形没有涉及",
+    "我看出来的：证据只增不改，缺少撤销与更正机制，事后发现某次审查判错时已签发的 alignment evidence 如何失效没有交代 [p.10]",
+    "我只精读了第 1 至 21 页与附录 A、B 的字段表，附录 C 余下的 JSON 示例（约第 23 至 39 页）只抽读，未逐字段核对"
+  ],
+  "open_questions": [
+    "当 collector 与 harness 同处一个 blast radius 时，由谁承担可信采集点，部署成本落在哪一方 [p.10]",
+    "语义策略判断「agent 是否看过必要上下文」的准确率与误判代价是多少，尤其当日志本身由被治理的 agent 产生、可被注入内容影响时 [p.11]",
+    "四个 profile 的 predicate 如何版本化与向后兼容，规范目前只钉一个 v0.1 URI [p.8]",
+    "与 TRACE v0.2、Agent Trace 的字段级互操作如何实现，现有讨论只到文字区分 [p.4][p.14]",
+    "长期过程与实时门禁被列为后续方向，跨天、多 session 的过程证据如何切分与合并仍未定义 [p.14]"
+  ]
+}

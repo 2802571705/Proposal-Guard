@@ -1,0 +1,24 @@
+{
+  "idea": "Proposal Guard v2: a cross-host runtime gate for Claude Code, Codex, and DSH that treats a design proposal as a set of claims tied to evidence. It calibrates claim force against evidence force on five axes, audits whether reviewers actually change their judgment when decisive evidence is weakened or replaced, records real search and skill events in an append-only ledger, binds the reviewed design hash to the verdict, and returns to design when the audit or review fails. The research question is whether counterfactual evidence auditing can distinguish a design that merely cites sources from a design whose claims are actually warranted.",
+  "created": "2026-11-27T10:13:00",
+  "lang": "zh",
+  "language": "中文",
+  "search": {
+    "per_query": 20,
+    "max_candidates": 30,
+    "download": 8
+  },
+  "review": {
+    "ideas": 1,
+    "min_fulltexts": 3
+  },
+  "year_from": null,
+  "writer": {
+    "family": "other",
+    "model": "deepseek"
+  },
+  "expanded": 0,
+  "force": false,
+  "tool": "skill",
+  "papers_dir": null
+}

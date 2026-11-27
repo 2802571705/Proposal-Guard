@@ -1,0 +1,24 @@
+{
+  "idea": "Proposal Guard: a cross-host runtime gate for Claude Code, Codex, and DSH that enforces evidence-backed proposal design. It records real web-search and skill-invocation events in an append-only ledger, binds design versions by SHA-256, invokes nature-skills researchwrite for design, runs idea-review for independent meta-review, and rolls back to design when review fails. The research question is whether a unified event layer plus a staged project state machine can make agent proposal workflows auditable across heterogeneous coding agents.",
+  "created": "2026-11-27T09:21:22",
+  "lang": "zh",
+  "language": "中文",
+  "search": {
+    "per_query": 20,
+    "max_candidates": 30,
+    "download": 8
+  },
+  "review": {
+    "ideas": 3,
+    "min_fulltexts": 3
+  },
+  "year_from": null,
+  "writer": {
+    "family": "other",
+    "model": "deepseek"
+  },
+  "expanded": 0,
+  "force": false,
+  "tool": "skill",
+  "papers_dir": null
+}

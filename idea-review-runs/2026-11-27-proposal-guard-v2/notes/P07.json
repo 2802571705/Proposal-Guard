@@ -1,0 +1,86 @@
+{
+  "what_it_actually_does": "本文把「如何从零构建一个自定义 AI agent」写成五阶段方法论：P1 把 LLM 当作软件组件（tools → system → messages 的缓存前缀、成本与幻觉等四类实际约束、缓存纪律），P2 建立 building blocks 词汇（function calling、MCP、CLI、liteshell、agent loop、skills、characters、hooks、scaffolding），P3 用通用 code agent 做侦察并搭出能跑的原型，P4 把原型收获的 tools、脚手架、skills、characters、指令折叠进一个小 loop 并以 CLI 形式交付（Turtle pattern），P5 用另一个通用 agent 拿 scenario、目标 CLI、rubric 三样输入驱动被构建的 agent，返回逐条 pass/fail 与证据引文（agent-tests-agent）。前两阶段是一次性前提，后三阶段构成 P3→P4→P5 的循环；§5 从 CLI 交付推出「多智能体编排就是 CLI 组合」的推论，§6 用 LAMB 平台上的 AAC 这一个真实部署案例作为主要证据。",
+  "problem": "现有文献只覆盖这条路径的片段：function calling 与 MCP 文档给工具调用机制，编排框架给多智能体协调，Reflexion 一类研究给自评机制，综述只做编目。没有一篇把这些片段串成可命名、可传授、带验收标准的端到端实践，而这类实践散落在播客、博客、README 与泄露的 system prompt 里，工程师只能各自摸索。",
+  "method": "方法论构建加单案例回溯。五个阶段各自给出 substantive claim、acceptance criteria 与 anti-mandate；把 P1/P2 定为知识性验收的一次性前提，把 P3/P4/P5 定为工件性验收的重复实践；用 AAC 的构建过程反向提炼方法，再用该方法解释 AAC 的三次架构结晶（HTTP-only → direct-call → HTTP-with-ASGI）与七个行为缺陷。§5 的推论从 P4 的交付形态直接推出：agent 既然是 CLI，另一个 agent 的 CLI 就只是又一个 tool。",
+  "setup": "数据：单一案例 AAC（Agent-Assisted Creator），面向开源教育平台 LAMB；2026 年 3 月 28 日至 4 月 6 日由一名开发者借助 AI pair-programmer 构建，2026 年 4 月起在 UPC（约 150 名 educator-creator）与 UPV/EHU（约 50 名）生产使用。基线：无。指标：无量化指标；证据来源为内部构建日志、issue tracker、生产部署记录，P5 的行为缺陷以缺陷清单形式呈现。P5 场景套件由 Claude Code 驱动，公开案例为七个缺陷中的四个。MCP 与 CLI 的 token 对比引用三份从业者基准（MindStudio、Vensas、Reinhard），迭代成本用 20K 前缀加 2K 增量的示意算术说明。",
+  "key_results": [
+    "五阶段的验收标准与反模式清单可直接照做：P1 要求读懂 usage record 并指出缓存前缀边界，P2 要求手写一个 tool 并在无框架下驱动 loop，P4 要求 CLI、session 续接、可解析输出与可用的 --help，P5 要求场景套件、结构化 pass/fail 与至少两个 backbone [p.9][p.15][p.18][p.20]。",
+    "缓存前缀的稳定性排序为 tools → system → messages，对 tools 或 system 的任何改动都会让下游缓存失效，因此时间戳、当前问题、工具结果这类逐轮动态内容必须放进 messages [p.9][p.10]。",
+    "缓存读取价格约为基准输入价的十分之一（Anthropic、OpenAI 旗舰文本模型、Google 显式缓存），DeepSeek 公布的 cache-hit 倍率接近 0.02× 及以下 [p.10][p.11]。",
+    "MCP 相对精简 CLI 的 token 开销随工具数量、schema 冗长程度与返回数据量增长：单工具约 1.2×–2×，多步多工具约 2×–6×，大型工具目录超过 10×；三份从业者基准分别报告约 35×、单次语言检查 1,365 对 44,026 token、93 个工具的 MCP server 在会话开始时约 55,000 对约 200 token [p.13]。",
+    "liteshell 被明确定位为 Facade 模式的命名与定位工作：一个 CLI 形状的进程内 facade、一个 dispatch tool、一份带两个一次性示例的短 skill，作者声明贡献是命名而非发明 [p.13][p.14]。",
+    "pre-tool-use hook 是把安全从 prompt 移到确定性宿主代码的具体机制，原文的表述是 instruction set 表达意图、hook 充当闸门；P4 的 Listing 2 把该 hook 折叠进 loop，未通过则在任何副作用发生前返回拒绝 [p.15][p.17]。",
+    "Turtle pattern 的 CLI 形态包含无状态调用、session-id 续接、结构化输出与 --help；--replay 只能承诺可追踪或近似可复现，作者明确反对把它当作逐位一致重跑或回归测试的替代 [p.17][p.18]。",
+    "P5 声称提供四类经典测试给不出的能力：行为回归测试、同场景跨 backbone 对比、评测记录转为文档、失败回流到下一轮 P3 [p.19]。",
+    "AAC 的七个缺陷全部是命名、格式、词汇、显示层面的人机界面缺陷，没有一个是崩溃或超时；公开的四个案例见 Table 3 与 Table 4，每个案例配一条 anti-mandate [p.28][p.29]。",
+    "生产使用中，UPC 约 150 名 creator-user 里近一半用 AAC 自动生成测试集并执行评测，作者把这视为该测试姿态可被非工程师使用的证据 [p.29]。",
+    "迭代成本示意：20K token 稳定前缀加每轮 2K 新内容，十轮在 0.1× 缓存读取率下约 60K 有效输入 token，低于无缓存纪律的三分之一 [p.21]。",
+    "§5.4 承认 CLI 组合在六处让位于框架：跨 agent 的 typed shared state、流式部分结果、可持久挂起的工作流、typed handoff schema、统一可观测性、递归深度预算；其中持久工作流、typed handoff、递归深度预算属真实缺失能力 [p.25][p.26]。"
+  ],
+  "abstract_vs_body": {
+    "overclaims": [
+      "摘要称 one corollary falls out for free，即多智能体编排就是 CLI 组合；正文 §5.4 列出六处该推论失效的地方，并承认可持久挂起的工作流、typed handoff schema、递归深度预算属于框架才有的真实能力 [p.25][p.26]。",
+      "摘要把 P5 称为 a novel quality-assurance discipline；正文承认 Reflexion 已经预示了 verbal feedback 那一面，本文新增的是命名、在五阶段序列中的定位、以及与被驱动的 CLI 工件配对 [p.19]。",
+      "摘要称该方法论是 transferable practice, independent of any language or framework；正文 §6.1 的跨团队迁移仍在进行（一位非作者开发者、待发表、2026 年 6 月底本科毕业设计答辩），§7.5 明确说泛化是 argued rather than measured [p.29][p.30][p.33]。",
+      "摘要把 AAC 描述为 in production at two universities (~200 educator-creators) since April 2026；正文说明该节证据是内部部署经验，来源为构建日志、issue tracker 与部署记录，不含外部可复现基准，作者也把该节定性为 internal deployment evidence [p.26]。"
+    ],
+    "scope_gaps": [
+      "全部证据来自 EdTech 领域的单一项目与单一团队，摘要未说明该方法论尚未在金融、医疗等合规场景验证 [p.33]。",
+      "P5 的行为评测只在 AAC 一个 agent 上执行，驱动方只有 Claude Code；摘要未提「同一场景跨 backbone 对比」目前只是待验证的协议 [p.27][p.32]。",
+      "tools → system → messages 的缓存纪律取自 Anthropic 风格的 prompt caching，跨 provider 的等价顺序未被验证，摘要仍称该方法论独立于 provider [p.9][p.10]。",
+      "表 1 的倍率区间是从成本模型推出来的示意带宽，实测点只有三份大规模工具目录、多轮调用的从业者基准，摘要未交代这一适用范围 [p.13]。",
+      "文中称七个缺陷，只公开四个，其余三个留在项目内部文档，摘要未提 [p.27]。"
+    ]
+  },
+  "quality": {
+    "paper_type": "position",
+    "evidence_strength": "low",
+    "rigor": [
+      "每个阶段都给出 acceptance criteria 与 anti-mandate，读者可以按条目自查，方法论本身具备可操作性 [p.8]。",
+      "§7.5 主动列出四类效度威胁：单一案例、单一领域、无对照比较、量化锚点来自从业者 [p.33]。",
+      "核心有效性主张只有构建期观察：一轮不如三轮、三轮不如每个 release 重测，没有指标定义、没有场景套件规模、没有通过率 [p.21]。",
+      "七个缺陷只公开四个，无法核对「经典测试漏掉、P5 抓到」这一判断的完整分布 [p.27]。",
+      "MCP 与 CLI 的量化对比来自从业者博客，三份基准的任务、provider、工具目录规模各不相同 [p.13]。",
+      "§1.4 主动把依赖面更小因此更安全的主张标为 argument 而非 demonstrated result，实测留待后续 [p.4][p.5]。"
+    ],
+    "reproducibility": "low",
+    "red_flags": [
+      "关键量化锚点（约 35×、1,365 对 44,026、55,000 对 200）全部来自从业者博客，未经同行评审 [p.13]。",
+      "no published work chains them 是强否定主张，但相关工作只处理到 Reflexion 一条线，未系统检索 LLM-as-judge 与 agent 行为基准这一类文献 [p.7]。",
+      "P5 的独立性缺少制度保障：AAC 的 P3 与 P5 由同一个 Claude Code 驱动，构建者与评测者没有分离 [p.16][p.27]。",
+      "迭代越多越强的说法以经验观察呈现，没有可复核的测量 [p.21]。"
+    ],
+    "tier": "medium",
+    "tier_reason": "按 position 类评判：论证结构完整，逐阶段给验收标准与反模式，正面回应框架之争与 CLI 推论的反例，并自列效度威胁，文献定位清楚。但有效性证据只有单一自建案例、无对照无指标，量化锚点来自从业者博客，P5 的新颖性缺少系统检索支撑，因此只能定为 medium。"
+  },
+  "relevance_to_idea": "用户的 idea 是为 Claude Code、Codex、DSH 做跨宿主提案门禁，记录真实检索与技能调用，绑定设计哈希与独立审查，审查失败回退设计。机制层面的重合有五处。其一，hooks：本文把 pre-tool-use hook 定义为宿主侧确定性闸门，allow-list 在 hook 里执行，instruction set 表达意图、hook 充当闸门 [p.15]，这正是门禁应当挂载的位置，把审查规则写进 prompt 会退化成语义劝导。其二，agent-tests-agent：通用 agent 拿 scenario、目标 CLI、rubric 三样输入，驱动被审对象、观察 tool trace、返回逐条 pass/fail 与证据引文 [p.18][p.19]，这是「独立审查」最接近的现成形态，输入三元组与结构化输出格式可以直接借用。其三，Turtle pattern：把审查器做成有稳定调用形状、--help、结构化输出、session 续接的 CLI [p.17][p.18]，是跨宿主复用的自然接口，Claude Code、Codex、DSH 都能调用同一个 CLI。其四，缓存纪律：真实检索记录与技能调用记录属于逐轮动态内容，应放进 messages 或 session store，写进 system 会每轮击穿缓存前缀 [p.10][p.11]。其五，encode-where-it-belongs：关键约束放宿主代码、行为引导放 prompt、屡次被违反的 prompt 规则升级为代码规则 [p.29]，这为「审查失败回退设计」提供规则放置原则。本文没有的部分才是该 idea 的立足处：设计哈希与工件版本绑定、跨宿主的统一适配层、审查失败后的设计回退路径。本文的立场与设计先行相反，明确主张 architecture-discovered-by-building，反对先设计架构再按规格实现 [p.16]；也没有任何版本化设计工件的表示，done 被定义为对最近一轮 P5 的缺陷密度做发布决定 [p.22]。因此该 idea 若只做 hooks 加独立 agent 评审再加 CLI 封装，落在本文方法论的直接应用范围内。",
+  "limitations": [
+    "作者承认：方法论的证据主要来自单一项目与单一团队（AAC），超出该项目的泛化是论证出来的，未经测量 [p.33]。",
+    "作者承认：案例位于 EdTech 领域，substrate、building block、测试主张原则上与领域无关，但未在金融、医疗等合规场景演示 [p.33]。",
+    "作者承认：没有对照比较，既没有比较遵循方法论与不遵循方法论的团队，也没有在匹配任务上比较无框架构建与框架构建；阶段顺序与迭代循环带来更好 agent 的说法只是构建期观察与从业者判断 [p.33]。",
+    "作者承认：MCP 与 CLI 的量化锚点来自从业者报告，不是同行评审研究，作者按测量条件与区间呈现，并把受控测量列为后续工作 [p.33]。",
+    "作者承认：依赖面更小因此更安全只是 posture，属于 argument 而非 demonstrated result，实测留待后续 [p.4][p.5]。",
+    "作者承认：方法论不覆盖 agent 构建完成后的记忆问题，Turtle 与 Splinter 的记忆不对称是明确的范围声明 [p.31][p.32]。",
+    "作者承认：CLI 组合推论在六处失效，其中可持久挂起的工作流、typed handoff schema、递归深度预算属真实缺失能力 [p.25][p.26]。",
+    "作者承认：跨团队迁移证据仍在进行中，待发表，2026 年 6 月底答辩 [p.29][p.30]。",
+    "作者承认：--replay 只能作为 trace，不能作为逐位一致的重跑或回归测试的替代 [p.18]。",
+    "作者承认：三个开放实证问题，分别是 depth-2 编排的成本形状、P5 跨 backbone 对比协议、最小依赖与方法论保真度的相关性 [p.32][p.33]。",
+    "我看出来的：no published work chains them 的检索范围偏窄，相关工作只把 Reflexion 当作 P5 最近的前作，没有处理 LLM-as-judge、agent 行为基准与场景化评测这一整类文献，P5 的新颖性因此缺少系统检索支撑 [p.7]。",
+    "我看出来的：P5 的独立性没有制度保障，AAC 的 P5 由构建期同一个 Claude Code 驱动，没有构建者与评审者的分离、没有盲评、没有 rubric 作者与实现者的分离 [p.16][p.27]。",
+    "我看出来的：rubric 由工程师撰写，评审由 LLM 执行，pass/fail 没有与人类判定做一致性检验，也没有报告不同评审者之间的分歧 [p.19]。",
+    "我看出来的：七个缺陷只公开四个，且没有统计经典测试在同一批场景中抓到了多少，因此「经典测试漏掉、P5 抓到」缺少分母 [p.27][p.29]。",
+    "我看出来的：缓存顺序 tools → system → messages 是特定 provider 的布局，文中把它提升为 P1 substrate 的普遍框架，跨 provider 的成立条件没有讨论 [p.9][p.10]。",
+    "我看出来的：约 35× 这一数字同时伴随任务完成率从 100% 降到 72%，token 开销与任务可靠性被放在同一段里陈述，容易被读成单一维度的结论 [p.13]。",
+    "我看出来的：hooks 作为安全闸门缺少覆盖性讨论，新增工具路径、hook 遗漏、hook 自身被绕过的情形没有威胁模型 [p.15][p.17]。",
+    "阅读范围说明：正文 §1 至 §8 与附录 A 全部读完，参考文献部分在提供的文本中已被删除，因此文献定位的判断只能基于正文引用 [p.1]。"
+  ],
+  "open_questions": [
+    "同一驱动 agent 既做 P3 构建又做 P5 评测时，如何定义并保证评审的独立性 [p.19]？",
+    "rubric 由谁撰写、如何验证 rubric 与人类判定的一致性、跨评审者的分歧如何度量 [p.19]？",
+    "七个缺陷中未公开的三个是什么，经典测试在同一批场景中的检出率是多少 [p.27]？",
+    "P5 场景套件的规模、通过率基线、跨 backbone 的行为漂移如何量化 [p.21][p.32]？",
+    "tools → system → messages 的缓存纪律在非 Anthropic provider 上是否同样成立，若 provider 的缓存布局不同，P1 的结构主张如何调整 [p.9][p.10]？",
+    "在 architecture-discovered-by-building 的前提下，当前设计以什么为边界来计算设计哈希 [p.16]？",
+    "若要把审查失败回退为设计变更，回退粒度是阶段级、工件级还是单条规则级，本文没有给出任何版本化设计工件的表示 [p.22]。"
+  ]
+}

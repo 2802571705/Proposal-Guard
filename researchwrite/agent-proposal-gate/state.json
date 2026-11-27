@@ -1,0 +1,36 @@
+{
+  "project": "agent-proposal-gate",
+  "mode": "revise",
+  "text_type": "engineering-research-proposal",
+  "language": "zh",
+  "gate": "proposal",
+  "stage": "limited",
+  "round": 3,
+  "max_revision_rounds": 3,
+  "foundation": {
+    "00_scope": "complete",
+    "01_research_canon": "complete",
+    "02_evidence_table": "complete",
+    "03_argument_map": "complete",
+    "04_section_contracts": "complete",
+    "05_style_guide": "complete"
+  },
+  "draft": {
+    "path": "drafts/design.md",
+    "status": "complete",
+    "design_hash": "040e81ca75122bc0acf572df99ac9e9c16cb43e4129faa2664ca3cfdd03ee687"
+  },
+  "qa": {
+    "gate2_professor": "pending",
+    "gate1_language": "pending",
+    "gate3_validation": "pending",
+    "gate4_score": null
+  },
+  "idea_review": {
+    "run_dir": "idea-review-runs/2026-11-27-proposal-guard-v2",
+    "report": "idea-review-runs/2026-11-27-proposal-guard-v2/report.html",
+    "chair_summary": "idea-review-runs/2026-11-27-proposal-guard-v2/10_chair.json",
+    "verdict": "limited"
+  },
+  "updated_at": "2026-11-27T11:00:00+08:00"
+}

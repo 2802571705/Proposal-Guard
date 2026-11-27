@@ -1,0 +1,97 @@
+{
+  "proposal_id": "I1",
+  "reviewer": "subagent",
+  "model": "deepseek-v4",
+  "family": "deepseek",
+  "error": "",
+  "review": {
+    "overlap": [
+      {
+        "paper_id": "P10",
+        "title": "Agentic process evidence（2026，arXiv 预印本）",
+        "what_it_actually_does": "把一次业务过程的 agent session 日志按 SHA-256 摘要绑定到过程 subject，用 in-toto Statement v1 载荷套 DSSE 信封签名，生成 process evidence [p.7][p.10]。分三层：runtime 侧用 harness hook、读取 transcript 或代理采集日志并在过程结束时签名上传；registry 侧按内容寻址保存日志与证据，支持从结果反查证据、从证据反查日志；gate 侧在 merge、deploy 等检查点验证签名、predicateType、subject 与每份日志摘要，再按 Policy as Code 规则判定放行或拦截 [p.9][p.10][p.11]。语义策略的判定另存为 alignment evidence，predicate 记录被评估的日志、策略、评估器与版本、判定结果 [p.11]。给出 session log 字段表与四张 profile 字段表 [p.6][p.8][p.12]。正文自述只描述组件、不报告实际运行 [p.9]，附录示例为构造值 [p.21]。",
+        "overlap": "同样把过程记录做成哈希绑定、签名、可反查的证据；同样在检查点执行 fail-closed 门禁；同样把缺失记录视为不通过，并预留语义策略引擎处理字段比较解决不了的判定 [p.10][p.11]。",
+        "difference": "P10 的绑定单位是提交、review 判决或 session 日志本身，gate 在 merge 或 deploy 处，过程证据判负后没有恢复上一版设计的步骤 [p.7][p.11][p.14]。本提案把 subject 换成设计文本，增加主张到来源的逐条映射、两份跨家族审查声明，以及按设计依赖图传播失效的回退收据。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P07",
+        "title": "Agents All the Way Down; A Methodology for Building Custom AI Agents from Substrate to Production（2026，arXiv 预印本）",
+        "what_it_actually_does": "五阶段方法论：P1 把 LLM 当软件组件并给出 tools→system→messages 的缓存前缀纪律，P2 建立 function calling、MCP、CLI、liteshell、agent loop、skills、characters、hooks、scaffolding 的构件词汇，P3 用通用编码 agent 做侦察与原型，P4 把收获折叠成 CLI 交付（Turtle pattern），P5 用另一个通用 agent 拿 scenario、目标 CLI、rubric 驱动被测 agent，返回逐条 pass/fail 与证据引文 [p.9][p.15][p.18][p.20]。明确把 pre-tool-use hook 当作宿主侧确定性闸门，未通过则在任何副作用发生前拒绝 [p.15][p.17]。证据来自 AAC 单一案例与生产部署记录，没有对照比较 [p.33]。",
+        "overlap": "都用宿主 hook 做确定性拦截，都把审查放在副作用之前；都用另一个 agent 按 rubric 审查被审对象，并把审查失败回流到下一轮构建 [p.15][p.19]。",
+        "difference": "P07 的构建与 P5 评审由同一个 Claude Code 驱动，没有构建者与评审者的分离、没有盲评、没有 rubric 作者与实现者的分离 [p.16][p.27]；没有版本化设计工件，也没有设计层回退，回退粒度被列为未解决问题 [p.22]。本提案要求跨家族审查声明与设计哈希，并按依赖图做传递失效。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P28",
+        "title": "Code as Agent Harness（2026，arXiv 预印本）",
+        "what_it_actually_does": "67 页综述，按 harness interface、harness mechanisms、scaling 三层组织 [p.2][p.3][p.4]。不做实验，产出分类框架、11 张系统对照表与一组位置性主张：§3.4 把调试重述为 plan-execute-verify 控制回路，planning 作为 contract formation，执行受 sandbox 与权限约束，验证交给 deterministic sensors [p.28][p.29][p.30][p.31]；§3.5 把 harness 自身当作可演化对象，提出 deep telemetry、Evolution Agent 与 governed mutation，候选变更须在 sandbox 评估、对照固定回归套件、记录可审计理由 [p.31][p.32][p.33]；§5.2 用七个开放问题给出研究议程 [p.61][p.62][p.66]；§5.1.1 拆解 Claude Code、Codex 等生产 harness [p.50][p.51][p.52]。",
+        "overlap": "已经把 change contract 的字段写全：修改哪个组件、针对哪个失败模式、预测什么改进、必须保持哪些不变量、哪项评估能否证它、如何回滚 [p.63]；也把 evidence bundle 写成记录检查、假设、未测区域与剩余风险的容器 [p.62][p.63]。把事务化共享程序状态、审查独立性（CANDOR 用自然语言规格独立审 oracle）与 HITL 问责列为议程 [p.37][p.64][p.65]。本提案的五个组成部分基本是这套字段的运行时化。",
+        "difference": "P28 没有运行时、没有设计版本对象、没有状态机与门禁实现，也没有跨宿主事件归一 [p.4][p.62][p.64]。本提案把这些字段做成可执行的准入事务，并给出三宿主的事件字段。",
+        "read_full_text": true
+      },
+      {
+        "paper_id": "P08",
+        "title": "Towards end-to-end automation of AI research（2026，Nature，已发表）",
+        "what_it_actually_does": "把 The AI Scientist 与 Automated Reviewer 接成闭环：想法生成阶段用 Semantic Scholar API 与网页检索做新颖性过滤，实验执行分模板版与无模板版，写作阶段用 Aider 逐节填 LaTeX，评审阶段用 o4-mini 按 NeurIPS 指南输出五项评分、优缺点与决定，五次独立评审再加一次 meta-review [p.2][p.7][p.9]。用 ICLR OpenReview 数据校准评审器，并把三篇生成稿投到 ICBINB workshop 接受真人盲审 [p.3]。",
+        "overlap": "都要求真实检索，都把自动评审当作流程关口，都允许失败后重新生成 [p.2][p.7]；都关心评审器与生成器同源带来的偏差。",
+        "difference": "P08 评审的是写完的论文，失败修复落在代码、实验与论文，不保存设计版本，也不做设计层回退 [p.3][p.8]；评审器与被审系统同属 OpenAI 模型族 [p.2][p.7]。本提案在设计文本被接受之前拦截，要求两份不同家族声明与设计依赖图回退。",
+        "read_full_text": false
+      },
+      {
+        "paper_id": "P05",
+        "title": "Authorization Architectures for Tool-Using AI Agents（2026，arXiv 预印本）",
+        "what_it_actually_does": "结构化叙述性综述，以 principal hierarchy 与 tool invocation moment 两层框架编码 89 篇文献 [p.7][p.9][p.10]。收敛出 R1–R7 七条结构要求与四层参考架构，做七条要求乘十类机制族的覆盖评级 [p.40][p.41][p.42]；把 MCP 加 OAuth 2.1、Bedrock Agents、跨组织 A2A 三套参考配置逐条对照，并追踪一次被拒绝的调用 [p.47][p.48][p.49][p.50]。没有实现、没有实验、没有数据集。",
+        "overlap": "已经指出调用层控制点、hash-chain 审计、schema hash 的要求，并把 R4 聚合边界列为没有任何机制族能计算累积使用上界的空缺 [p.40][p.41]。两个与本提案直接相关的未决问题被点名：设计哈希应绑到什么粒度 [p.27]，撤销与回退如何传播到已缓存数据与在途调用 [p.38]。",
+        "difference": "P05 的控制单位是工具调用，R1–R7 是要求清单，没有设计版本对象、没有审查声明、没有状态机 [p.40][p.41][p.42]。本提案把设计版本、检索查询、技能调用与审查结论聚合成一个准入事务。",
+        "read_full_text": false
+      }
+    ],
+    "no_overlap_note": "",
+    "abstract_body_mismatches": [
+      "P10：摘要称 APE 让 Policy-as-Code 控制 agentic process、只在需要时引入人工 [p.1]；正文自述只描述组件、不报告实际运行 [p.9]，semantic policy 的准确率被推回各引擎并称为 context-dependent [p.11]，附录示例为构造值 [p.21]。",
+      "P10：摘要称协议与相关法规 aligned [p.1]；附录 A 反过来声明采用该协议不构成合规证书，EU AI Act 相关条款要到 2027 年 12 月与 2028 年 8 月才适用 [p.16]。",
+      "P07：摘要称多智能体编排就是 CLI 组合这条推论 falls out for free [p.1]；正文 §5.4 列出六处失效，并承认可持久挂起的工作流、typed handoff schema、递归深度预算属于框架才有的真实能力 [p.25][p.26]。",
+      "P07：摘要称 P5 是 novel quality-assurance discipline [p.1]；正文承认 Reflexion 已经预示 verbal feedback 那一面，本文新增的是命名与在五阶段序列中的定位 [p.19]，且 AAC 的构建与 P5 由同一个 Claude Code 驱动 [p.16][p.27]。",
+      "P28：摘要列出七个应用域 [p.1]；正文 §5.1 只展开五个域并配 Figure 12 [p.49]，DevOps 与企业工作流只散见于段落，没有独立小节、没有对照表、也没有各自的开放问题 [p.49]。",
+      "P28：摘要称综述提供 unified roadmap toward executable, verifiable, and stateful agent systems [p.1]；正文对应内容是七个开放问题的研究议程 [p.61][p.66]，没有参考架构、接口定义或原型；systematic 也没有检索式、数据库与纳入排除标准支撑 [p.4]。",
+      "P08：摘要称生成稿 passed the first round of peer review [p.1]；正文是三篇中一篇的评分越过平均接收阈值，按事先约定评审后一律撤稿，没有发生正式接收决定 [p.3][p.4]；Fig. 2 图注写成 accepted via peer review，比正文更强 [p.4]。",
+      "P08：摘要称自动评审器 performing on par with human reviewers [p.1]；正文 balanced accuracy 相近，但错误结构相反：自动评审器 FPR 0.45–0.52、FNR 0.17，人类 FPR 0.17、FNR 0.52 [p.3]。",
+      "P05：摘要称把要求应用到 three deployable reference configurations [p.1]；正文承认 A、B 来自公开规范与官方文档，C 是 illustrative composition，三者都不是审计过的生产部署，也没有采纳或事故数据 [p.47]。"
+    ],
+    "causes_of_death": [
+      {
+        "reason": "增量被 P10 的既有框架吸收：把绑定单位从提交换成设计文本之后，设计哈希、证据账本、检查点门禁与策略判定都能在 APE 的 predicate 里加一个 profile 完成，审稿人会把它读成同一机制的新 subject 类型。",
+        "basis": "P10 的 subject 已经可以是提交、review 判决或 session 日志，predicate 允许 custom 字段与 contextArtifacts，gate 在 merge 或 deploy 处按 Policy as Code 判定 [p.7][p.8][p.11]；P28 已经把 change contract 与 evidence bundle 的字段写全 [p.62][p.63]；本提案真正新增的只有主张到来源的逐条映射与设计依赖图回退，而这两点在 P05 的未决问题里已经被点名 [p.27][p.38]。",
+        "source": "inference"
+      },
+      {
+        "reason": "独立性条件无法被机器验证，门禁退化为自述：两份评审声明里的 provider、family、shared_session、builder_relation 都由被审方或编排方填写，模型家族标签不透明，构建与评审可能共用同一个会话；无法验证时，门禁只能相信声明（同源复述也能通过），或者全部拒绝（误拒率失控）。",
+        "basis": "proposal 风险节自己写「模型家族标签不透明，独立性声明可能无法验证」，需要补查节写「idea-review 在本机只有 codex 可用时能否产生两份不同家族的评审」；P07 的 AAC 案例里构建与 P5 评审由同一个 Claude Code 驱动，正文承认没有构建者与评审者的分离 [p.16][p.27]；P05 指出审查方资质与利益冲突未被讨论，只讨论到审查单元应是可读的调用记录 [p.51]。",
+        "source": "paper"
+      },
+      {
+        "reason": "准入条件与真实设计流程不匹配，误拒率把门禁逼停：研究条件要求每一轮至少一条真实 search、一次 fetch、一次 nature-skills 调用，工具选型或评估方案类简报常常不需要检索或技能调用，合格设计会被判为缺失；误拒超过两成后用户关闭门禁，后续评测只能在没有真实使用的条件下跑。",
+        "basis": "proposal 方法第三节把 search、fetch、skill 调用写成硬条件，风险节写「误拒会让用户关闭门禁」；P10 明确缺失记录不算通过、有效签名也不证明每个 session 都被上报 [p.10]；P05 指出已有 benchmark 几乎不报告 false denial rate，误拒基线无人标注 [p.55][p.56]；本提案自己的放弃阈值就是误拒率超过 20%。",
+        "source": "inference"
+      }
+    ],
+    "feasibility": {
+      "bottleneck": "最可能同时卡住的是跨宿主 hook 覆盖与独立性验证：Claude Code 在 Windows 上 additionalContext 与 exit 2 的实际行为未验证，Codex 安装 hooks 后的信任哈希与 /hooks 审查流程未验证，DSH agent/steer 在 turn-stopping 阶段的唤醒时序未验证；本机可能只有 codex 一家可用，两份不同家族评审无法产生。三宿主适配、12 份简报与 36 个注入缺陷要在 3 周内完成，任一宿主的事件缺口都会变成绕过路径。",
+      "workaround": "首轮只实现 DSH 与 Codex 两个有文档的宿主，Claude Code 只做事件信封一致性测试；独立性改用 provider 侧请求 ID、独立 API key 与独立会话记录来证明，不只依赖声明字段；第二家族评审改用可用的托管接口并在账本里记录请求 ID；用命令级后置检查补 shell 绕过；先测误拒率，再扩大简报数量。"
+    },
+    "cheapest_falsification": {
+      "experiment": "取 12 份设计简报，先用提示词清单条件各生成 1 份设计并做一轮人工修订，形成 12 份人工认可的设计；对每份注入 3 个已知缺陷（无来源主张、缺失检索、缺失技能调用、不可证伪断言各若干），共 36 个。在一个宿主（DSH）上实现最小门禁，只做 design_hash、JSONL 证据账本、两份不同 provider 评审声明校验、回退基线存在性四项，不做依赖图传递失效；对 12 份设计各跑一次门禁，两名不知道条件的评审盲判每次拦截是误拒还是真缺陷。",
+      "compare_against": "同一批设计的提示词清单自动检查（同模型、同简报、同预算）与两名人工盲判；另设无门禁条件作为下限。",
+      "metric": "误拒率（人工判定合格却被拦）、36 个注入缺陷的召回率、门禁判定与人工判定的一致性。",
+      "kill_if": "误拒率超过 20%，或缺陷召回相对提示词清单提升不足 10 个百分点，或两台机器上凑不出两个不同 provider 的评审。",
+      "continue_if": "误拒率不超过 10%，缺陷召回达到 70% 以上，且至少有三分之一的注入缺陷是提示词清单漏掉而门禁抓到的。",
+      "est_days": "3"
+    },
+    "questions_for_author": [
+      "设计文本与 P10 的 commit subject 的本质差别是什么？如果只是在 APE 的 predicate 里增加一个 design profile，本文除了换 subject 之外新增了哪个可以被独立验证的机制？",
+      "两份不同模型家族的评审如何被机器证明独立？在只有 codex 可用、provider 不公开家族标签的条件下，门禁依据什么拒绝或放行？",
+      "设计主张到代码、测试、实验记录的派生边由模型抽取，抽取错误会同时污染准入与回退；作者准备用什么独立信号判定一条派生工件已经过期，误判成本由谁承担？"
+    ]
+  }
+}

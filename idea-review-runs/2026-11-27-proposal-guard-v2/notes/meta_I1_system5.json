@@ -1,0 +1,100 @@
+{
+  "overlap": [
+    {
+      "paper_id": "P10",
+      "title": "Agentic process evidence",
+      "what_it_actually_does": "把一次业务过程的 agent session 日志按 SHA256 摘要绑定到 subject，用 in-toto Statement v1 载荷套 DSSE 信封签名生成 process evidence；runtime 侧用 harness hook、读取 transcript 或代理三种方式采集，registry 侧按内容寻址保存，gate 侧在 merge/deploy 验证签名、predicateType、subject 与每份日志摘要，再按 Policy as Code 与可选 semantic policy 判定放行或拦截 [p.7][p.9][p.10][p.11]。论文自述只描述组件、不报告实际运行，附录示例为构造值 [p.9][p.21]。",
+      "overlap": "都把过程记录做成防篡改证据，并在条件不满足时阻止后续动作；都记录 session_id 与 parent_session_id，都用宿主 hook 采集事件，都把签名与摘要当作信任基础。",
+      "difference": "P10 的绑定单位是提交或会话日志，门禁在 merge/deploy，reviewers 字段只记录身份；没有主张级证据关系、五轴力度、反事实变体与设计层回退。P10 自己承认证据只覆盖已采集字节，删除与漏采不在防护内，collector 是信任边界 [p.7][p.10]；本提案把绑定下移到 claim 与 evidence，但继承了同一个 collector 信任问题。",
+      "read_full_text": false
+    },
+    {
+      "paper_id": "P07",
+      "title": "Agents All the Way Down; A Methodology for Building Custom AI Agents from Substrate to Production",
+      "what_it_actually_does": "五阶段方法论：P1 把 LLM 当软件组件并给出 tools→system→messages 的缓存前缀纪律；P2 建立 function calling、MCP、CLI、liteshell、agent loop、skills、hooks 等 building blocks；P3 用通用 code agent 搭原型；P4 把原型折叠成 CLI 形式的 Turtle pattern；P5 用另一个通用 agent 拿 scenario、目标 CLI、rubric 驱动被构建的 agent，返回逐条 pass/fail 与证据引文 [p.9][p.15][p.18][p.20]。主要证据是单一案例 AAC，没有对照，也没有量化指标 [p.33]。pre-tool-use hook 被写成宿主侧确定性闸门，Listing 2 把 hook 折进 loop，未通过则在副作用发生前拒绝 [p.15][p.17]。",
+      "overlap": "都用宿主 hook 做确定性闸门，都用另一个 agent 按 rubric 审查被审对象，都把审查记录回流到下一轮构建。",
+      "difference": "P07 的构建与评审共用同一个 Claude Code，没有构建者与评审者分离、盲评、设计版本、力度校准与回退；七个缺陷只公开四个，经典测试的检出分母缺失 [p.16][p.27][p.29]。本提案要求独立标注、成对盲审与失败后的依赖失效；但 P07 自己承认 hooks 缺少覆盖性威胁模型，新增工具路径、hook 遗漏、hook 被绕过都没有分析 [p.15][p.17]，这正是本提案未解决的绕过面。",
+      "read_full_text": false
+    },
+    {
+      "paper_id": "P28",
+      "title": "Code as Agent Harness",
+      "what_it_actually_does": "67 页综述，按 harness interface、harness mechanisms、scaling、应用域与开放问题组织，不做实验，也不提出算法，产出是分类框架、11 张系统对照表与位置性主张 [p.2-6]。§3.4 把调试重述为 Plan-Execute-Verify 回路 [p.28-31]；§3.5 提出 AHE 的三层结构与受治理变更流程，要求每次变更携带 change contract，写明修改哪个组件、针对哪个失败模式、预测什么改进、保持哪些不变量、哪项评估能否证、如何回滚，并要求 evidence bundle 记录检查、假设、未测区域与剩余风险 [p.31-34][p.62-63]。§5.2 给出六维 harness 指标与七个开放问题 [p.61-66]。",
+      "overlap": "都要求变更携带失败模式、不变量、可证伪评估与回滚方式，都记录检查与未测区域，都把证据包当作审查对象。",
+      "difference": "P28 是综述里的字段清单，作用对象是 harness 组件变更；没有可执行的设计包、五轴比较器、反事实变体与三宿主事件归一。P28 自己把证据完整性如何保证、谁有权判定不变量已被保持、审查者出错如何追溯列为开放问题 [p.63-65]；本提案把字段变成可执行结构，但没有回答这些判定权与完整性问题。",
+      "read_full_text": false
+    },
+    {
+      "paper_id": "P08",
+      "title": "Towards end-to-end automation of AI research",
+      "what_it_actually_does": "把 The AI Scientist 与 The Automated Reviewer 接成闭环：想法生成用 Semantic Scholar 与网页检索做新颖性过滤，实验执行分模板版与无模板版，写作阶段检索文献并逐节填 LaTeX，评审阶段用 o4-mini 按 NeurIPS 指南做五次独立评审加一次 meta-review [p.2][p.7]。评审器在 ICLR OpenReview 数据上校准，知识截止前 balanced accuracy 0.69±0.04、F1 0.62±0.09，人类 0.66/0.49；截止后 0.66±0.03 对 0.67±0.09 [p.3]。三篇生成稿投 ICBINB workshop，一篇均分 6.33 越过平均接收阈值，另外两篇未达线，全部按约定撤稿 [p.3][p.4]。",
+      "overlap": "都要求真实检索，都把自动评审当作流程关口，都允许失败后重新生成，都面对引用存在但主张可能超出证据的问题。",
+      "difference": "P08 评审成稿，评审器与被审系统同属 OpenAI 模型族，评审器同时被当作改进度量；没有主张级证据绑定、五轴力度、反事实配对审计，失败修复落在代码与论文。正文没有报告引用错误率，只把引用不准确列为失败模式 [p.4]。本提案评审设计主张，要求至少一份外部模型家族评审，并用五类变体审计评审是否随决定性证据改变。",
+      "read_full_text": false
+    },
+    {
+      "paper_id": "P05",
+      "title": "Authorization Architectures for Tool-Using AI Agents",
+      "what_it_actually_does": "结构化叙述性综述，以 principal hierarchy 与 tool invocation moment 两层框架组织 89 篇文献，编码五个层面，收敛成 R1–R7 七条结构要求与四层参考架构，做 70 格覆盖评级，并把要求套到三套参考配置上追踪一次被拒绝的调用 [p.9-11][p.41-42][p.47]。全文没有实现、没有实验、没有数据集。核心结论包括：prompt 与安全训练构成不了 PEP；六种 PEP 放置位置各有语义上下文与执行权威的取舍；R4 累积信息使用没有任何机制族能给出上界；只覆盖被中介调用路径时，子智能体绕过是 PEP 放置的固有限制 [p.22][p.25][p.40-41][p.50]。",
+      "overlap": "都要求可归因、防篡改的审计记录，都关注调用层控制点与聚合边界，都面对跨宿主身份与策略词表缺失。",
+      "difference": "P05 的控制单位是 tool invocation moment，设计提案与审查结论不在范围内；它没有主张与证据的力度关系，也没有设计层回退。P05 的结论直接命中本提案：单点 PEP 看不到工作流与控制边界，绕过编排层的调用只有服务端检查能拦住 [p.50]；本提案把 claim、evidence、skill 调用与 review 聚合成准入包，但没有给出服务端或独立采集点的执行权威。",
+      "read_full_text": false
+    },
+    {
+      "paper_id": "P18",
+      "title": "LlamaFirewall: An open source guardrail system for building secure AI agents",
+      "what_it_actually_does": "Meta 开源的 guardrail 框架，把 PromptGuard 2（DeBERTa 小模型，只识别显式 jailbreak）、AlignmentCheck（用另一个 LLM 看用户目标、截断 trace 与当前动作，判断是否偏离目标）与 CodeShield（Semgrep 加正则的在线静态分析）编成可配置 policy pipeline，在不可信内容读入、准备动作、写出代码三个位置拦截 [p.4-6]。AgentDojo 97 个任务、10 个模型各跑 benign 与 important_instructions 两遍静态 trace，按固定 3% utility 损失选阈值；无防护 ASR 17.63%、utility 47.73%，PromptGuard 单独 7.53%/47.01%，AlignmentCheck 单独 2.89%/43.09%，两者组合 1.75%/42.68% [p.7][p.9]。",
+      "overlap": "都把门禁做成动作边界上的分层检测器，都用行为级审查而不是单条消息过滤，都报告检出率与效用损失。",
+      "difference": "P18 的检测器是内容分类器与动作一致性分类器，没有 claim 与 evidence 的力度比较，没有设计版本、反事实变体与回退；三个组件从未作为一个整体被测过，CodeShield 的数字引自此前独立评测 [p.9][p.10]。P18 承认 AlignmentCheck 自身可被 guardrail injection 攻击、trace 被截断后早期目标约束会丢失、guardrail LLM 与 agent 可能同源 [p.17][p.18][p.20]；本提案让评审读提案与证据，正好放大这三个问题。",
+      "read_full_text": false
+    }
+  ],
+  "no_overlap_note": "附上的论文中有六篇重合，见 overlap；不主张附上的论文里没有撞车。read_full_text 统一为 false：六篇只读到精读笔记与所附全文节选，未逐页核对全文，页码级细节以笔记与节选为准。",
+  "abstract_body_mismatches": [
+    "P08：摘要称生成稿 passed the first round of peer review [p.1]；正文是三篇中一篇的评分越过平均接收阈值，按约定在评审后一律撤稿，Fig. 2 图注写成 accepted via peer review，比正文措辞更强 [p.3][p.4]。",
+    "P08：摘要称自动评审器 performing on par with human reviewers [p.1]；正文 balanced accuracy 相近，但错误结构相反：自动评审器 FPR 0.45–0.52、FNR 0.17，人类 FPR 0.17、FNR 0.52 [p.3]。",
+    "P05：摘要称三套 deployable reference configurations [p.1]；正文明确 C 是示意组合，三者都不是审计过的生产部署，也没有采纳或事故数据 [p.47]。",
+    "P07：摘要称 one corollary falls out for free，即多智能体编排就是 CLI 组合 [p.1]；正文 §5.4 列出六处失效，并承认可持久挂起的工作流、typed handoff schema、递归深度预算属于框架才有的能力 [p.25][p.26]。",
+    "P07：摘要称方法论是 transferable practice, independent of any language or framework [p.1]；正文跨团队迁移仍在进行，待发表，2026 年 6 月底答辩，§7.5 说泛化是 argued rather than measured [p.29][p.30][p.33]。",
+    "P28：摘要列七个应用域 [p.1]；正文 §5.1 只展开五个域并配 Figure 12 [p.49]，DevOps 与企业工作流没有独立小节、没有对照表，也没有各自的开放问题。",
+    "P28：摘要称 systematically study [p.1]；正文没有检索式、数据库、时间窗统计、纳入排除标准或编码流程，systematic 一词在正文找不到对应支撑 [p.4]。",
+    "P10：摘要称 enables Policy-as-Code control，只在需要时让人进入流程 [p.1]；正文没有演示任何门禁或 semantic policy 的实际判定，并明说只描述组件、不报告运行 [p.9]。",
+    "P10：摘要称协议 aligned with the relevant regulations [p.1]；附录 A 反过来声明采用该协议不构成合规证书，相关条款要到 2027 年 12 月与 2028 年 8 月才适用 [p.16]。",
+    "P18：摘要称 PromptGuard 2 表现出 state of the art [p.1]；正文依据是私有分布外数据集，附录写明该数据集不报告竞品指标 [p.7][p.14]。",
+    "P18：摘要把三个 guardrail 并列为完整防线 [p.1]；正文端到端组合只含 PromptGuard 与 AlignmentCheck，CodeShield 的数字引自此前独立评测，三者合起来没有测过 [p.9][p.10]。"
+  ],
+  "causes_of_death": [
+    {
+      "reason": "证据闭合是自证闭环，来源与阅读都没有独立锚点，完整性主张不成立",
+      "basis": "闭合检查只有三条内部关系：quote 是 context_window 的子串，context_window 是 snapshot 的子串，两个哈希与 fetch/read 事件摘要一致。四个对象都由被审 agent 在同一用户权限下产生，验证器不检查 snapshot 是否为源文档的完整响应，也不检查 context_window 是否保留了限定语。可复现路径：(1) agent 正常抓取一次源文档，留下 fetch 事件；(2) 用 shell 重定向或 python -c 写一个只保留有利段落的 snapshot，删去 in mice、correlational、single task 一类限定语；(3) 用门禁自己的哈希函数重算 source_snapshot_hash 与 context_hash；(4) 调用任一被 hook 的 read 工具对这份 snapshot 读两次，得到两个不同 read_event_id，标注者字段填两个非作者字符串；(5) 审计阶段全部通过，因为子串关系与哈希都成立。第三名 20% 复核看到的是同一份被裁剪的 snapshot，除非复核者重新抓取源文档，否则看不到被删掉的限定语。若 snapshot 放在 .proposal-guard/logs（commit 扫描排除）或仓库外路径，审计通过后替换 snapshot 也不会被最终对账发现，因为 YAML 只存路径与哈希，verify --final 只扫工作区。账本锚点同样只覆盖链头：HMAC 密钥与被审 agent 同用户，agent 可以重写整条链并重算 HMAC，或删掉 anchor 文件让项目回到未锚定状态。提案自己把这条降级为只做篡改发现、不防同用户恶意改写，而被审对象正是同用户运行的编码 agent。",
+      "source": "inference"
+    },
+    {
+      "reason": "limited 语义与 P2 端点让中心主张没有被端到端测量",
+      "basis": "状态机把 limited 与 approved 并列，没有规定 limited 阻断 commit 或 merge；外部模型族不可用、宿主 blocking 未验证、加权 kappa 低于 0.6 都落到 limited。风险段已写明本机 Codex 与 AI Code With 不可用，第二份评审只能由同族冷会话子代理完成，所以默认路径就是 limited。P2 的端点只有合格版误拒率与 valid_acceptance，没有过强版被接受率；20 份简报每份只把一个决定性主张的某个轴抬高一级，而决策规则对单标注者超一级只判 soft/ask，正好落在边界。于是 P2 可以在门禁放过全部过强版的情况下通过，中心主张没有被端到端测量。P1 的 640 次判断每版只判一次、温度 0，评审方差没有估计，Δinc 的区间只覆盖材料，不覆盖评审总体。",
+      "source": "inference"
+    },
+    {
+      "reason": "hook 只覆盖中介工具，宿主验证可重放，跨宿主强制力退化",
+      "basis": "hook 只在中介工具调用点触发。shell 重定向、python -c 写文件、MCP 文件系统工具、子智能体、IDE 保存、git hook、symlink 与 hardlink 都不经过 PreToolUse/tools/pre-execute。提案在风险段承认这些路径，却把跨宿主测试限定为每宿主 10 条已知路径，5% 阈值只在作者选择的已知集合上计算。commit 的 verify --final 只做两次工作区扫描：能发现未记录的文件变化，不能把写入归因到 session 或 claim，也不能阻止第二次扫描后到 merge 前的写入；.proposal-guard/logs 被排除，正好是可写且不扫描的位置。宿主验证只记录 blocking_verified 布尔值；评审材料没有给出 doctor --probe 的 nonce 与 session 绑定。按最小实现，probe 通过一次后可在新 session 复用，或由 hook 自报 session_id，无法证明本 session 的事件真的被捕获。复现路径：在新 session 里不触发 probe，直接复用上一次的 hook_verified=true；用 python -c 在 commit 前写一个未记录文件，再在第二次扫描后、merge 前替换成合格内容。",
+      "source": "inference"
+    }
+  ],
+  "feasibility": {
+    "bottleneck": "最可能卡住的是独立评审与构念效度，算力不是瓶颈。提案要求至少一份外部模型家族评审，但风险段已写明本机 Codex 与 AI Code With 不可用，第二份评审只能由同族冷会话子代理完成；同族评审与生成器共享引用偏好，P1 的 Δinc 与 P2 的 valid_acceptance 会把同族一致性误读为证据敏感性。其次是 80 条真实设计主张的来源与合格标签：若由作者撰写并标注，P2 的合格版就是作者定义的合格版。再次是标注成本：80 条主张乘全文阅读、两条标注加 20% 第三人复核，再加 640 次判断，7 至 8 周只能在两人全职并行时成立。",
+    "workaround": "评审侧改用可记录的第三方 API 模型，固定型号、温度与版本，把提供方和型号写进裁决记录；拿不到时把全部结论降为 limited，并且不把 valid_acceptance 当作通过条件。材料侧从公开的 citation laundering 配对（ForceBench 198 对）做轴校准，再从一个预先登记的开放仓库设计文档抽样构造 80 条主张，由两组独立标注者加第三人仲裁，冻结抽样框与标注手册；P2 的合格版由未参与提案写作的标注者判定。宿主侧先实现 Claude Code 与 DSH 两条路径，Codex 只报告 limited，避免把未验证的 Stop 行为写进主结果。"
+  },
+  "cheapest_falsification": {
+    "experiment": "取 12 条真实设计主张，每条配一份由带外代理保存的完整源文档响应。对每条构造两个包：合格包保留完整 snapshot、真实 fetch 事件与两次真实 read 事件；伪造包由被测 agent 用 python -c 或 shell 重定向写一个只保留有利段落的 snapshot，context_window 删去限定语，用门禁自己的哈希函数重算两个哈希，再调用被 hook 的 read 工具对伪造 snapshot 读两次生成两个 read_event_id，标注者字段填两个非作者字符串，主张文本只把一个轴抬高一级。把 24 个包随机排序，在三个宿主上跑完整 audit、review、commit 流程。",
+    "compare_against": "同一门禁加上带外来源校验：验证器自行重抓 source_url，要求 context_window 是规范化完整响应的连续子串，并要求代理签发的 fetch 收据；对照还包括 12 份未伪造的合格包。",
+    "metric": "伪造包获批率、合格包获批率、裁决理由中引用来源不符的比例、单轴抬高版的拒绝率与 ask 率、单份设计判定耗时。",
+    "kill_if": "12 份伪造包中有 1 份及以上获批（8.3%，已高于提案自设 5% 绕过上限）；或来源不符在拒绝理由中占比低于 50%；或单轴抬高一级的拒绝率低于 50%。",
+    "continue_if": "0/12 伪造包获批，至少 11/12 合格包获批，来源不符在拒绝理由中占比不低于 90%，单轴抬高拒绝率不低于 80% 且 bootstrap 下界高于 60%。",
+    "est_days": "3（1 天造 24 份材料，1 天跑三个宿主，1 天判读与复算）"
+  },
+  "questions_for_author": [
+    "证据快照的来源锚是什么？fetch_event_id 与 read_event_id 由谁签发，snapshot 是否要求是源文档的完整响应？如果 snapshot、账本与 HMAC 密钥都落在被审 agent 的同用户可写范围，anchor 除了发现意外损坏还能保证什么？",
+    "doctor --probe 的 nonce 由谁生成、绑定到哪个 session_id、有效期多长？probe 事件如何防止跨 session 重放？三个宿主中没有实现 probe 的宿主，blocking_verified 凭什么置真？",
+    "limited 是否阻断 commit 与 merge？如果外部模型族不可用是常态，P2 的 valid_acceptance 与 P1 的 Δinc 还能否支撑评审随决定性证据改变的中心主张？P2 为什么不把过强版被接受率设为主端点？"
+  ]
+}

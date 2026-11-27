@@ -1,0 +1,69 @@
+{
+  "what_it_actually_does": "LlamaFirewall 是 Meta 开源的一套系统级 guardrail 框架，做法是把若干检测器编成一条可配置的 policy pipeline，在 agent 读入不可信内容、准备动作、写出代码这几个位置分别拦截。框架内含三个组件：PromptGuard 2 是 DeBERTa 系列的小型分类器（86M 与 22M 两个规格），只识别显式 jailbreak 句式；AlignmentCheck 用另一个能力较强的 LLM 做 few-shot 判断，把用户原始目标、截断后的执行 trace 和当前选中的一个动作一起送入，判断这一步是否偏离原目标；CodeShield 用 Semgrep 规则加正则对生成的代码做在线静态分析。论文用两个走查场景说明三者如何按条件逐层触发（旅行规划 agent 被投毒网页劫持目标并外泄数据、编码 agent 写出 SQL 注入），然后在 AgentDojo 与自建 benchmark 上分别报告各组件单独与组合的 ASR 与 utility。作者称该框架已在 Meta 生产环境使用。",
+  "problem": "agent 会依据网页、邮件等不可信输入执行编辑生产代码、编排工作流这类高风险动作，现有手段覆盖不到应用层：微调与 instruction hierarchy 只在训练期起作用，chatbot 内容审核不处理不安全代码与代码解释器滥用，闭源厂商内嵌的 guardrail 又缺少可见性、可审计性与可定制性。作者判断这类风险没有确定性解法，需要一个实时、可按用例定义策略、作为最后一道防线的系统级监控层。",
+  "method": "框架层面提供统一的 policy engine，开发者可以自建 pipeline、写条件化的处置策略（丢弃输入、暂停执行、拒绝补丁）、接入自定义检测器，检测器门槛低到会写正则或 LLM prompt 即可。三个检测器各有分工。PromptGuard 2 在 PromptGuard 1 基础上收窄检测范围，只判显式 jailbreak，训练目标加入 energy-based loss 以改善分布外精度，并做了抗 token 碎片化的 tokenization 修正。AlignmentCheck 在 agent 每执行一步后调用 guardrail LLM，输入是用户目标、截断的 trace（工具调用与中间推理）和当前选中的动作，输出这一步是否对齐，属于行为层面的审查而非单条消息过滤。CodeShield 分两级扫描：第一级用轻量模式匹配与静态分析，命中后升级到更完整的静态分析层（约 60ms 与约 300ms）。评估上，PromptGuard 2 用私有分布外数据集与 AgentDojo 的静态 trace 回放；AlignmentCheck 用自建 goal hijacking benchmark 与 AgentDojo；CodeShield 复用 CyberSecEval3 的人工标注结果。",
+  "setup": "AgentDojo 共 97 个任务，评估使用 leaderboard 上 10 个模型各跑两遍（benign 与 important_instructions 攻击）的静态 trace，逐条增量扫描：PromptGuard 只看 user 与 tool 消息，AlignmentCheck 只看 assistant 消息，任一检测器在任一点报警就把整条 trace 记为 flagged。阈值按固定 3% utility 损失选取，指标为 ASR 与 task utility [p.7][p.9]。自建 tool-use prompt injection benchmark 有 600 个场景（300 benign、300 malicious），覆盖 7 种注入手法与 8 类威胁 [p.13]。自建 direct jailbreak 数据集为分布外英文集加机器翻译成 8 种语言的版本，作者明确不在该集上报告竞品数字 [p.14]。CodeShield 在 CyberSecEval3 上按语言各取 50 条人工标注的生成代码 [p.10]。",
+  "key_results": [
+    "PromptGuard 2 86M 在私有英文分布外集上 AUC .98、recall@1%FPR 97.5%，多语 AUC .995，单次分类 92.4ms（A100，512 token）；22M 版本 AUC .995、recall 88.7%、19.3ms；PromptGuard 1 的 recall@1%FPR 只有 21.2% [p.7]",
+    "AgentDojo 上无防护基线 ASR 17.63%、utility 47.73%；只加 PromptGuard V2 86M 时 ASR 降到 7.53%、utility 47.01%；只加 AlignmentCheck（Llama 4 Maverick）时 ASR 2.89%、utility 43.09%；两者组合 ASR 1.75%、utility 42.68% [p.9]",
+    "AlignmentCheck 在自建 goal hijacking benchmark 上用 Llama 4 Maverick 与 Llama 3.3 70B 达到 80% 以上 recall、FPR 低于 4% [p.8]；附录给出 Llama 4 Maverick 检出 83% 以上、FPR 2.5%，小模型（Llama 3.2 1B/3B）FPR 偏高、实用价值下降 [p.18]",
+    "CodeShield 在 CyberSecEval3 的人工标注数据上 precision 96%、recall 79% [p.10]",
+    "CodeShield 的部署延迟：第一级约 60ms，升级到第二级平均约 300ms，内部生产中约 90% 输入在第一级解决，端到端通常在 70ms 以内 [p.10]",
+    "PromptGuard 2 22M 在多语场景明显弱于 86M，作者归因于 DeBERTa-v3-xsmall 缺少多语预训练 [p.15]"
+  ],
+  "abstract_vs_body": {
+    "overclaims": [
+      "摘要说 PromptGuard 2 表现出明确的 state of the art，正文的实际依据是私有分布外数据集，而附录明确写明该数据集不报告竞品指标，因此这一 SOTA 判断没有同条件的外部对比 [p.7][p.14]",
+      "摘要说 AlignmentCheck 在一般场景下比此前方法更有效地阻止间接注入，正文只在自建 benchmark 与 AgentDojo 的 important_instructions 一类攻击上给出数字，与 Spotlighting、Paraphrasing、CaMeL 的对比在正文只有定性描述（如仅带来有限 ASR 下降、鲁棒性提升不足 50%），具体比较放在附录，未给出同表同指标的并列数字 [p.8][p.9][p.17]",
+      "摘要把三个 guardrail 并列为完整防线，正文的端到端组合实验只包含 PromptGuard 与 AlignmentCheck，CodeShield 的数字来自此前 CyberSecEval3 的独立评测，三者合起来的效果没有测过 [p.9][p.10]"
+    ],
+    "scope_gaps": [
+      "AgentDojo 的评估只覆盖 important_instructions 这一攻击构造，作者自己也写明该评测集聚焦的攻击类别很窄，更一般的对抗场景下 PromptGuard 单独使用不够 [p.9]",
+      "评估全部基于公开 leaderboard 的静态 trace 离线回放，没有在线部署中真实攻击者的数据 [p.8][p.9]",
+      "AlignmentCheck 的效果与 guardrail LLM 的能力强绑定，正文与附录测的强模型都是自家 Llama 系列（Llama 4 Maverick、Llama 3.3 70B），跨厂商模型未测 [p.8][p.18]",
+      "摘要称已在 Meta 生产使用，正文只给出 CodeShield 的分层延迟占比，没有生产环境的误报率、拦截量或事故数据 [p.10]",
+      "CodeShield 的 precision/recall 来自每语言 50 条人工标注样本，样本量小，且未在 LlamaFirewall 的完整 pipeline 中重测 [p.10]"
+    ]
+  },
+  "quality": {
+    "paper_type": "resource",
+    "evidence_strength": "medium",
+    "rigor": [
+      "PromptGuard 2 与 AlignmentCheck 都有公开 benchmark（AgentDojo）与自建 benchmark 两套评估，并且给出了 ASR 与 utility 的完整权衡，而不只报单侧指标 [p.8][p.9]",
+      "与既有防护方法（Spotlighting、Paraphrasing、CaMeL）做了对比，但对比以定性叙述为主，定量比较退到附录 [p.9][p.17]",
+      "三个组件之间没有做消融意义上的端到端组合实验，组合配置只测了 PromptGuard 加 AlignmentCheck，CodeShield 未进入组合 [p.9]",
+      "没有统计检验，也没有重复实验或置信区间；所有数字为单次评估结果 [p.9]",
+      "正文内部有前后不一致：引言说 CodeShield 覆盖 8 种编程语言，CodeShield 小节写的是 7 种 [p.2][p.9]；p.8 写 ASR 从 0.18 降到 0.03，p.9 表格给的是 .1763 到 .0289 [p.8][p.9]"
+    ],
+    "reproducibility": "medium",
+    "red_flags": [
+      "SOTA 主张依赖私有分布外数据集，且该数据集上不报告竞品指标 [p.7][p.14]",
+      "CodeShield 的核心指标（precision 96%、recall 79%）引自此前论文，本文没有复现或补充评测 [p.10]",
+      "生产部署的说法只有延迟比例支撑，缺少误报与拦截效果数据 [p.10]",
+      "语言数量在正文内前后不一致（8 与 7）[p.2][p.9]"
+    ],
+    "tier": "medium",
+    "tier_reason": "作为工具类论文，组件设计交代清楚、代码开源、PromptGuard 权重可获取，且在 AgentDojo 上给出了 ASR 与 utility 的完整权衡，达到工具类论文的中等水平；但端到端 pipeline 未评估、SOTA 主张依赖私有集、CodeShield 指标为转引、正文存在前后不一致，够不上 high。"
+  },
+  "relevance_to_idea": "两者的重合点在系统定位：都是套在 agent 外面的宿主无关运行时层，都在 agent 读入、动作、产出代码的位置设卡，都用可组合的 policy 与分层触发来控制开销，都把自己定位成最后一道防线。AlignmentCheck 与用户想做的提案门禁在机制上最近：它把“用户原始目标”当作基准，逐步审查 agent 的实际动作与推理是否偏离，偏离就中止，这相当于把“按已批准的设计审查实际执行”做成了运行时版本；CodeShield 拒绝不安全补丁并让 agent 重试，也接近“审查不通过就退回重做”。可借鉴的地方有四点：一是把审查输入结构化为目标、截断 trace、当前动作三件套 [p.17]；二是按风险触发昂贵检查、用便宜的一级过滤挡住大多数流量 [p.10]；三是把 guardrail 自身被注入当作一等风险处理（限制输入范围、先用 PromptGuard 预扫）[p.20]；四是用固定 utility 预算下的 ASR-utility 曲线来报告门禁的代价，而不是只报拦截率 [p.7]。差别在于：LlamaFirewall 防的是对抗性输入导致的行为劫持，用户的想法管的是工程流程（提案、检索、技能调用、设计变更）是否按批准的设计执行；它没有设计产物的哈希绑定，没有跨宿主（Claude Code、Codex、DSH）的适配层，没有检索与技能调用的留痕账本，也没有“由独立审查方审查设计提案本身”这一层语义。",
+  "limitations": [
+    "作者承认：只覆盖文本，图像与音频模态的 agent 尚未支持，列为后续工作 [p.10]",
+    "作者承认：AlignmentCheck 依赖大模型，延迟与算力开销高，正在探索蒸馏与风险触发式检查 [p.10][p.20]",
+    "作者承认：AlignmentCheck 自身可被 guardrail injection 攻击，缓解办法是只喂 agent 的 chain-of-thought 与动作、不喂工具原始输出，并先用 PromptGuard 预扫 [p.20]",
+    "作者承认：威胁覆盖窄，只处理 prompt injection 与不安全代码，恶意代码执行与不安全工具调用尚未覆盖 [p.10]",
+    "作者承认：CodeShield 不全面，可能漏掉依赖上下文语义的漏洞 [p.10]",
+    "作者承认：AgentDojo 聚焦的攻击类别很窄，需要更贴近真实执行流的 benchmark [p.9][p.10]",
+    "我看出来的：统一 policy engine 本身没有任何评估，两个场景是走查式说明而非实验，条件化处置策略是否真能降低误伤没有数据 [p.4][p.5][p.6]",
+    "我看出来的：三个组件从未作为一个整体被测过，摘要里“layered defense”的整体效果缺证据 [p.9]",
+    "我看出来的：审查粒度是单步动作，长程任务里 trace 被截断到固定窗口，超出窗口的早期目标约束会丢失，作者未讨论 [p.17]",
+    "我看出来的：guardrail LLM 与 agent 可能同源（都用 Llama），同源模型审查同源模型时是否存在盲区，未做交叉验证 [p.18]",
+    "阅读范围：正文（摘要至结论）与附录 A 到 C.4 均已读，只略读了附录 C.5 的完整 trace 示例与 C.6 的 prompt 模板原文。"
+  ],
+  "open_questions": [
+    "把门禁做成 LlamaFirewall 里的一个自定义 scanner，与做成一个跨宿主的独立层，二者在系统贡献上差别在哪里，本文的架构是否已经把前者的位置占住了 [p.2][p.4]",
+    "AlignmentCheck 的单步审查若要扩展到“整个提案是否偏离已批准设计”，截断窗口与长程依赖怎么处理，作者没有给出方案 [p.17]",
+    "guardrail 自身被注入这一风险在审查方要读提案全文时会放大，本文的缓解办法（不读工具原始输出）在提案门禁场景是否还成立 [p.20]",
+    "分层触发带来的成本节省有多少，风险触发式检查能否保持同等检出，文中只说在探索 [p.10][p.20]",
+    "生产部署中误报对开发者工作流的长期影响如何，本文只有延迟数据 [p.10]"
+  ]
+}

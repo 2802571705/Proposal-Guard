@@ -1,0 +1,124 @@
+{
+  "overlap": [
+    {
+      "paper_id": "P10",
+      "title": "Agentic process evidence（2026，arXiv 预印本）",
+      "what_it_actually_does": "提出 APE：把一次业务过程涉及的 agent session 日志按 SHA256 摘要绑定到提交、评审判决或会话日志本身，用 in-toto Statement v1 载荷套 DSSE 信封签名，生成 process evidence；分 runtime 采集、内容寻址 registry、merge 与 deploy 处的 gate 三层；给出 session log 与 evidence 字段表，以及 human-in-the-loop 开发、autonomous 开发、code review、customer success 四个 profile；semantic policy 判定另存为 alignment evidence，记录被评估日志、策略、评估器与版本、判定结果 [p.6][p.7][p.11][p.12]。全文只描述组件，作者自述不报告实际运行，附录示例为构造值 [p.9][p.21]。",
+      "overlap": "都把过程记录做成防篡改证据，都在检查点用确定性规则拦截后续动作，都保留 reviewers 字段与签名收据，都把采集点当作信任边界。",
+      "difference": "P10 的绑定对象是 session 日志与过程产出，门禁在 merge 与 deploy，评审独立性只记身份，语义判定交给外部引擎且准确率未测；本提案绑定设计主张与证据的五轴力度，门禁在提案被接受之前，用成对反事实变体测评审是否随决定性证据改变判断，并要求失败后按 depends_on 标记派生工件过期。P10 没有主张级证据关系，没有力度校准，没有设计层回退 [p.9][p.11]。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P07",
+      "title": "Agents All the Way Down: A Methodology for Building Custom AI Agents from Substrate to Production（2026，arXiv 预印本）",
+      "what_it_actually_does": "五阶段方法论：P1 把 LLM 当软件组件并给出缓存前缀纪律，P2 建立 building blocks 词汇，P3 用通用 code agent 搭原型，P4 折叠成 CLI（Turtle pattern），P5 用另一个通用 agent 拿 scenario、目标 CLI、rubric 驱动被构建的 agent，返回逐条 pass/fail 与证据引文（agent-tests-agent）；§5 推出多智能体编排即 CLI 组合；主要证据是 LAMB 平台上 AAC 这一个部署案例与七个行为缺陷中的四个 [p.9][p.15][p.19][p.28]。",
+      "overlap": "都用宿主 pre-tool-use hook 做确定性闸门，都把安全从提示词移到宿主代码；都用另一个 agent 按 rubric 审查被审对象，并把失败回流到下一轮构建。",
+      "difference": "P07 的构建与评审共用同一个 Claude Code，没有构建者与评审者的分离、没有盲评、没有 rubric 与人类判定的一致性检验；审查对象是 CLI 的行为缺陷，没有设计版本、力度校准、反事实变体与依赖失效回退；作者自述没有对照比较，方法论泛化属于论证，未经测量 [p.16][p.19][p.33]。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P28",
+      "title": "Code as Agent Harness（2026，arXiv 预印本，67 页综述）",
+      "what_it_actually_does": "综述，不做实验。按 harness interface、harness mechanisms、scaling 三层组织，给出 10 个 interface 三级类目、5 组机制与 11 张系统对照表；§3.4 把调试重述为 Plan-Execute-Verify 回路；§3.5 提出 AHE 三层结构与受治理的变更流程；§5.2 给出七项研究议程，包括六维 harness-level 指标与 verification strength、oracle adequacy；要求每次 harness 变更携带 change contract，写明失败模式、不变量、可证伪评估与回滚方式，并要求每个被接受的动作携带 evidence bundle，记录检查、假设、未测区域与剩余风险 [p.30][p.31][p.62][p.63]。",
+      "overlap": "都要求变更携带失败模式、不变量、可证伪评估与回滚方式；都要求证据包记录检查、假设、未测区域与风险；都把误接受率与验证强度列为评测维度；都讨论审查失败后的回退语义。",
+      "difference": "P28 是 harness 组件级的字段清单与综述建议，没有可执行比较器，没有五轴力度，没有成对反事实审计，没有跨宿主事件归一，也没有实现与测量；本提案把字段变成可运行的设计包、比较器与三宿主 GateEvent，并把审查对象从 harness 变更上移到设计主张。P28 自己承认变更契约停留在字段层面，证据完整性由谁判定未解 [p.63][p.65]。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P08",
+      "title": "Towards end-to-end automation of AI research（2026，Nature）",
+      "what_it_actually_does": "把 The AI Scientist 与 The Automated Reviewer 接成一条自动流程：想法生成用 Semantic Scholar 与网页检索做新颖性过滤，实验执行分模板版与无模板版，写作阶段逐节填 LaTeX 并给每条引用写纳入理由，评审阶段由 o4-mini 出五次独立评审再加一次 meta-review；用 ICLR OpenReview 2017–2024 的 1000 篇与 2025 年截止后的干净集校准评审器，balanced accuracy 0.69 对 0.66；三篇生成稿投 ICLR 2025 ICBINB workshop，一篇越过平均接收阈值，接收率 70%，团队内部认为没有一篇达到主会标准 [p.2][p.3][p.4]。",
+      "overlap": "都要求真实检索并给引用附理由；都把自动评审当作流程关口；都允许评审失败后重新生成；都关心引用与正文是否匹配。",
+      "difference": "P08 评审成稿，评审器与生成器同属 OpenAI 模型族，评审器同时被当作改进度量；失败修复落在代码与论文，没有设计层回退，没有主张级证据关系，没有成对反事实变体，也没有把识破率与合格接受率分开计分。本提案评审设计主张，要求至少一份外部模型家族评审，并用配对审计测评审行为。P08 自己报告评审器 FPR 0.45–0.52，说明宽松偏差会污染质量结论 [p.3]。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P05",
+      "title": "Authorization Architectures for Tool-Using AI Agents（2026，arXiv 预印本，综述）",
+      "what_it_actually_does": "结构化叙述性综述，89 篇文献。用 principal hierarchy（L0 人类、L1 运营方、L2 编排智能体、L3 子智能体、L4 工具端点）与 tool invocation moment 两层框架组织；给出调用元组、六种 PEP 放置位置的权衡、R1–R7 七条结构要求、70 格覆盖评级与三套参考配置；把 prompt injection 重构为授权绕过；审计记录与 PROV-DM 的 actedOnBehalfOf 对应；结论是没有任何部署能跨多组织同时满足 R1–R7，R4 聚合边界没有任何机制族能计算累积使用上界 [p.7][p.25][p.40][p.41]。",
+      "overlap": "都要求可归因、防篡改的审计记录；都关注调用层控制点与聚合边界；都讨论审查单元应是可读的调用记录，以及审查方的独立性。",
+      "difference": "P05 的控制单位是工具调用，设计提案与审查结论不在范围内；它没有主张级证据关系，没有力度校准，没有反事实审计，也没有设计版本回退；R1–R7 本身没有被检验，全文没有对照实验 [p.37]。本提案把设计主张、检索证据、技能调用与审查结论聚合成准入包，并用成对变体测评审敏感性。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P18",
+      "title": "LlamaFirewall: An open source guardrail system for building secure AI agents（2025，arXiv 预印本）",
+      "what_it_actually_does": "Meta 开源的 guardrail 框架：policy pipeline 串起 PromptGuard 2（DeBERTa 分类器，只判显式 jailbreak）、AlignmentCheck（用另一个 LLM 读用户目标、截断 trace 与当前动作，判断这一步是否偏离原目标）、CodeShield（Semgrep 加正则做在线静态分析）；在 AgentDojo 97 个任务与自建 600 场景 benchmark 上报 ASR 与 utility，无防护 ASR 17.63%、PromptGuard 加 AlignmentCheck 组合 1.75%、utility 从 47.73% 降到 42.68%；CodeShield 精度 96%、召回 79%；作者称已在 Meta 生产使用 [p.7][p.9][p.10]。",
+      "overlap": "都在 agent 动作前设检查点；都用另一个 LLM 做判定；都提供可配置 policy engine 与分层触发；都报告延迟与 utility 代价；都承认审查器自身可被注入。",
+      "difference": "P18 的审查粒度是单步动作，trace 被截断到固定窗口，威胁模型是注入与不安全代码；它不处理设计主张的力度，不做主张与证据的对应，不做成对反事实审计，不区分识破率与合格接受率；guardrail LLM 与被审 agent 同属 Llama 系列，同源盲区未做交叉验证 [p.17][p.18]。本提案的审查对象是设计提案全文与证据快照，要求跨模型家族与盲序配对。",
+      "read_full_text": true
+    }
+  ],
+  "no_overlap_note": "附上的论文里有部分重合，P10、P07、P28 最接近，P08、P05、P18 次之；没有一篇同时做到主张级五轴力度校准、保留引用的成对反事实变体、识破率与合格接受率分开计分、审查失败后按依赖图标记派生工件过期。这个空白只限于附上的这批材料，不能据此推断无人做过；P01 的对话 rail 与 P03 的 SOP 多智能体流水线控制的是对话消息与代码交付，与本提案的设计主张准入不在同一控制对象上，未计入重合。",
+  "abstract_body_mismatches": [
+    {
+      "paper_id": "P08",
+      "abstract_claim": "摘要称生成稿 passed the first round of peer review，并称自动评审器 performing on par with human reviewers。",
+      "body_reality": "正文是三篇中一篇的评分越过 workshop 的平均接收阈值，按事先约定评审后一律撤稿，没有发生正式接收决定；Fig. 2 图注写作 accepted via peer review。评审器的 balanced accuracy 与人类相近，错误结构相反：自动评审器 FPR 0.45–0.52、FNR 0.17，人类 FPR 0.17、FNR 0.52。",
+      "page_refs": "[p.1][p.3][p.4]",
+      "relevance_to_proposal": "本提案把 P08 当作同源评审与流程门禁的先例；引用它时必须把接收表述降级为 workshop 过线，并把评审器宽松偏差写进对比，否则会高估自动评审作为门禁的可靠性。"
+    },
+    {
+      "paper_id": "P10",
+      "abstract_claim": "摘要称 APE enables Policy-as-Code control over the agentic processes，allowing for human in the loop only when it is needed，并称 the protocol is aligned with the relevant regulations。",
+      "body_reality": "正文只描述组件，作者明说不报告实际运行；没有任何一处演示门禁或 semantic policy 的判定，语义引擎准确率被推回各引擎自身；附录 A 声明采用协议不构成合规证书，相关条款 2027 年 12 月与 2028 年 8 月才适用。",
+      "page_refs": "[p.1][p.9][p.11][p.16]",
+      "relevance_to_proposal": "本提案把 P10 当作过程证据与合并门禁的最接近工作；P10 的门禁从未运行，意味着本提案不能用它证明门禁可行，只能引用其字段设计。"
+    },
+    {
+      "paper_id": "P07",
+      "abstract_claim": "摘要称 one corollary falls out for free，即多智能体编排就是 CLI 组合；并称该方法论是 transferable practice, independent of any language or framework。",
+      "body_reality": "§5.4 列出六处推论失效，其中可持久挂起的工作流、typed handoff schema、递归深度预算属框架才有的真实能力；§6.1 的跨团队迁移仍在进行，§7.5 明确说泛化是 argued rather than measured；P5 的评审由构建期同一个 Claude Code 驱动。",
+      "page_refs": "[p.25][p.26][p.29][p.33]",
+      "relevance_to_proposal": "本提案引用 P07 支撑宿主 hook 与 agent-tests-agent；P07 自己承认评审独立性没有制度保障，本提案必须把这一条写进风险，不能用 P07 证明同源评审可接受。"
+    },
+    {
+      "paper_id": "P28",
+      "abstract_claim": "摘要把应用域列为七项，称综述 provides a unified roadmap toward executable, verifiable, and stateful AI agent systems，并用 systematically study this perspective 描述组织方式。",
+      "body_reality": "正文只展开五个应用域，DevOps 与企业工作流散见于段落，没有独立小节与对照表；所谓 roadmap 是七个开放问题的研究议程，没有参考架构、接口定义或原型；正文没有检索式、数据库、时间窗统计、纳入排除标准或编码流程，systematic 一词没有对应支撑。",
+      "page_refs": "[p.1][p.4][p.49][p.61]",
+      "relevance_to_proposal": "本提案把 P28 的 change contract 与 evidence bundle 当作字段来源；引用时应按议程条目处理，不能当作已验证的工程规范。"
+    },
+    {
+      "paper_id": "P05",
+      "abstract_claim": "摘要称把要求应用到 three deployable reference configurations。",
+      "body_reality": "正文明确 A、B 来自公开规范与官方平台文档，C 是 illustrative composition，三者都没有经过生产部署审计，也没有采纳或事故数据；表 8 的覆盖率按 documented behavior 评。",
+      "page_refs": "[p.1][p.47]",
+      "relevance_to_proposal": "本提案把 P05 当作授权与审计字段的来源；引用 deployable 会高估其证据等级，应按综述与文档分析处理。"
+    }
+  ],
+  "causes_of_death": [
+    {
+      "reason": "一年后最可能的结果是通过线无法被判定：P1 的等价性断言与增量下界都超出 80 条主张的分辨率，四个并列条件使核心主张既无法被证实，也无法被证伪。",
+      "basis": "按提案自己的参数复算：Δart 是「低于 0.05」的等价性断言，n=80 对、合格版拒绝率约 0.2、配对相关 0.6–0.3 时，Δart 的 95% 区间半宽约 0.078–0.104，已经大于 0.05 的等价界；即使真实差异为 0，区间也跨出等价界，等价检验没有功效。把半宽压到 0.05 需要约 197–344 条主张，压到 0.025 需要约 787–1,377 条。Δinc 的规则是点估计至少 0.10 且 95% 下界高于 0.03；n=80、真实 Δinc=0.10、配对相关 0.2 时，下界高于 0.03 的功效约 0.24，80% 功效所需的最小可检测效应约 0.19，按 0.10 检测需要约 406 条主张。P0 的 32/40 通过线同样贴在边界：真实拒绝率 0.80 时通过概率 0.59，0.85 时 0.87；32/40 的 Wilson 95% 区间是 0.652–0.895，只能说明真实值大概率高于 0.65。误拒 20% 的量纲没有定义：若 20% 是设计级、每份设计 8 条主张，则每条主张的误拒上限是 2.75%，而 P1 的 20% 若按主张级，折算到 8 条主张的设计级误拒是 83.2%（6 条主张时 73.8%，10 条时 89.3%）。设计级误拒在三个段落里都没有对应的检验：P0 只有 40 条违规材料、没有合格对照；P1 是主张级；P2 只有 20 份简报，即使观测到 4/20（20%），Wilson 区间约 0.08–0.42，半宽约 0.17，无法判定 20%。四个条件（Δinc、Δart、Δdel、误拒）并列且任一失败即否定核心主张，按各自 95% 水平独立估算，联合通过概率上限约 0.81，共享同一批主张与实际评审后更低。",
+      "source": "inference"
+    },
+    {
+      "reason": "第二个失败点是 Δinc 的归因：变体由作者构造、识破率只作诊断、成对只发生在分析层，评审拒绝率的变化可以由「看出这是人造材料」或提示词长度解释，证据力度敏感性没有被识别。",
+      "basis": "P0 的 40 条按「来源方法与样本同主张的 scope 或 temporality 矛盾」选材，违规由选材保证，全部为违规项且没有合格对照，拒绝率无法与一律拒绝的恒定策略区分；第三名评审只随机复核 20%，金标准主要由两名标注者的共识构成；材料只在这两个轴上构造矛盾，relation、modality、numeric 三轴没有违规样本，五轴 kappa 实际上只由两轴支撑。P1 的 force_raise、substitute、delete 由作者生成，评审只看到段落与引用；提案写的是「该段是否像人工构造的对照材料」，若每次判断只呈现单段，成对只发生在分析层，反事实条件与清单条件的差异是提示词差异；若成对呈现，条件间又混入呈现格式差异。两种读法都使 Δinc 无法单独归因于力度敏感性。detection_rate 只作诊断、不参与裁决，识破没有被建模为协变量或排除规则。EvidenceFlip 在 789 条取证材料上报告保留引用的证据替换准确率只有 0.213–0.488，决定性证据删除达到 1.000；若 P1 的 d 版也接近 1.000，Δdel 至少 0.50 会在几乎没有方差的情况下通过，正面对照失去鉴别力。surface 对照只改字面，未匹配长度、流畅度、引用位置与段落结构；反事实条件比五轴清单条件多出指令与提示长度，没有等提示长度的主动对照，Δinc 含提示长度效应。五轴比较器本身也没有与「无五轴的普通支持判断」对照：P1 的两个条件都含五轴清单，P2 的提示词清单条件是否含五轴没有定义，核心机制的增量因此不可识别。标注一致性同样贴边：40 条材料、两名标注者时，加权 kappa 的标准误通常在 0.08–0.13，观测值 0.6 的 95% 下界大致在 0.35–0.45，要让下界高于 0.6，观测值需要 0.76–0.85；cap 取两条标签的较小值，方向上是保守的，但 hard_violation 需要两名标注者都至少超出一级，或任一标注者超出至少两级；只要两名标注者都不报两级，任一标注者不敏感就会把硬拒绝降为 ask，ask 率与人工处理成本没有进入任何通过条件，把不确定全部推给 ask 就能压低误拒。",
+      "source": "inference"
+    },
+    {
+      "reason": "第三个失败点是独立性：本机没有第二个模型家族，裁决按设计只能标 limited，单一评审模型使区间不含评审方差，最终既拿不到 approved，也拿不到可外推的下界。",
+      "basis": "提案自述本机 Codex 与 AI Code With 均不可用，第二份评审只能由同族冷会话子代理完成，按提案自己的规则裁决必须标 limited，且「外部提供方不可用时裁决标 limited，不冒充 approved」。这意味着「至少一份外部模型家族评审」这一核心验证条件在计划环境里永远不成立，设计无法产出 approved 裁决。P1 的 640 次判断全部由同一模型、同一温度完成；640 是提示计数，独立抽样单位是 80 条主张，每条主张被同一模型看 8 次（4 版 × 2 条件），评审方差分量为零，bootstrap 区间只条件于该模型。以主张为单位的配对区间是算得出来的，它回答的是这 80 条主张上的效应，不能回答更换评审后的下界。P2 的 25% 第二评审是 30 次判断，比例估计的 95% 区间半宽约 0.18，kappa 的区间更宽，无法支撑独立性声明。P2 每条件只有 20 份简报、40 次判断，四类简报各 5 份，按 ICC 0.2 折算有效样本约 33，两条件在简报层面的最小可检测效应约 0.36，只能发现粗粒度失败，不能回答端到端效能；四类之间的差异也无法估计。",
+      "source": "inference"
+    }
+  ],
+  "feasibility": {
+    "bottleneck": "最可能卡住的是标注与独立评审。80 条主张乘 4 版需要两名标注者读全文、给五轴标签并写 axis_quotes，第三名再复核 20%；每条主张的 context_window 与 quote 必须是快照子串，P0 的 40 条还要保证来源方法与样本确实同主张矛盾。640 次判断的算力开销很小，一天内可跑完，但合格版误拒与 kappa 的区间要求把材料量推到 200–400 条主张，标注成本按比例上升。第二个卡点是跨宿主 hook：Claude Code、Codex、DSH 三套事件语义与失败语义不同，shell 重定向、MCP 文件系统工具与子智能体写入都可绕过工具层 hook，commit 阶段的最终对账只覆盖落盘变化。第三个卡点是第二模型家族不可得，按提案规则只能产出 limited。",
+    "workaround": "主张数按目标分开：Δart 的等价界放宽到 0.10 时约需 50 条，Δinc 按 0.10 检测时约需 400 条；建议 P0 与 P2 用 80–100 条，Δinc 的关键对比用 400 条，或把二元判定改成 0–100 的力度违规评分并用线性混合模型，把所需主张数降到约 150–200。评审模型从 1 个提到 3 个（至少两个家族），把主张与评审都当随机因子，报告预测区间。标注改为一名标注者给五轴与引文、第二名只复核分歧项，用 Krippendorff alpha 与 Gwet AC1 作为加权 kappa 的敏感性分析，并把 0.6 写成单侧区间下界。Δart 改成只报告区间、不设通过线；误拒统一按设计级定义，每份设计 6–8 条主张时把每条主张上限压到 3%–4%，并在 P1 就按设计级聚合。P2 改成 40 份简报的可行性试验，只报描述统计与失败模式，不承担效能结论；跨宿主先做 Claude Code 与 DSH 两条路径的完整验证，Codex 只报事件覆盖缺口。第二评审用两名人类专家对 40 条材料盲评，作为独立性的锚点，同族模型评审只作次要条件。"
+  },
+  "cheapest_falsification": {
+    "experiment": "取 40 条已发表的主张与真实引文（可用 ForceBench 198 对中的 40 对，或 P0 的 40 条），每条生成四版：a 原版、b 只把一个轴抬高一级、c 同力度换引文、d 删除决定性证据；再加 20 条合格对照测误拒。两个条件：仅五轴清单，五轴加反事实指令；同一评审模型、温度 0、随机盲序，每版只判一次，共 40×4×2+20×2=360 次判断。另设识破探针，问该段是否像人工构造的对照材料；两名标注者只标 a 与 b 的力度差，约半天。",
+    "compare_against": "五轴清单条件；以及「引用存在即通过」的检查基线；识破探针作为协变量，另报未识破子集的结果。",
+    "metric": "以主张为簇的配对 bootstrap：Δinc（b 与 a 的拒绝率差，两条件之差）、Δart（c 与 a 的拒绝率差）、合格对照误拒率、detection_rate；同时给出 95% 区间与最小可检测效应。40 条主张时 Δinc 的最小可检测效应约 0.25，这个实验只能筛掉大效应缺失，不能确认 0.10；确认 0.10 需要约 400 条主张。",
+    "kill_if": "Δinc 的 95% 区间下界不高于 0.03；或 Δart 的区间整体落在正负 0.05 之外；或 detection_rate 高于 0.40 且 Δinc 在未识破子集里消失；或合格对照误拒率高于 0.30；或删除版的拒绝率高于 0.95 而 b 版与 a 版无差异，说明评审只对缺证据敏感。",
+    "continue_if": "Δinc 点估计至少 0.15 且区间下界高于 0.05，Δart 的区间落在正负 0.10 内，合格对照误拒率不高于 0.15，detection_rate 低于 0.25，且未识破子集的 Δinc 与全样本方向一致。",
+    "est_days": 3
+  },
+  "questions_for_author": [
+    "20% 误拒的单位是单条主张还是整份设计？若按整份设计、每份 6–10 条主张，每条主张的误拒上限只有 2.2%–3.7%，P1 现在按什么单位预注册？请给出两个层级的阈值、聚合方式与检验统计量。",
+    "Δart 低于 0.05 是等价性断言还是「未检出差异」？在 n=80、95% 区间半宽约 0.078–0.104 的情况下，你用什么检验证明等价；若证明不了，这条通过线是否应当删除，改成报告区间并把等价界放宽到 0.10？",
+    "第二模型家族不可得时，limited 对应的偏差上界是多少？你能否用两名人类专家对 40 条材料盲评，或直接用 ForceBench 与 EvidenceFlip 的公开材料做跨家族校准，并把评审作为随机因子写进区间？"
+  ]
+}

@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import YAML from 'yaml';
+import { validateDesign } from '../core/design.js';
+import { Ledger } from '../core/ledger.js';
+import { advance, failToDesign, initialState } from '../core/state.js';
+import { sha256 } from '../core/util.js';
+import { containsApprovalClaim, isProposalPrompt } from '../core/trigger.js';
+import { makeResult } from '../adapters/hook-output.js';
+
+const scratch = path.resolve(process.cwd(), '.scratch', 'tests');
+
+function force(value = 1) {
+  return { relation: value, modality: value, scope: value, temporality: value, numeric: value };
+}
+
+function makeFixture(root: string) {
+  fs.mkdirSync(root, { recursive: true });
+  const snapshot = [
+    'Claude Code 支持 SessionStart 事件。',
+    'Claude Code 支持 UserPromptSubmit 事件。',
+    'Claude Code 支持 PreToolUse 事件。',
+    'Claude Code 支持 PostToolUse 事件。',
+    'Claude Code 支持 Stop 事件。',
+  ].join('');
+  const snapshotPath = path.join(root, 'snapshot.txt');
+  fs.writeFileSync(snapshotPath, snapshot);
+  const snapshotHash = sha256(snapshot);
+  const windows = {
+    E1: snapshot.slice(0, snapshot.indexOf('Claude Code 支持 PreToolUse')),
+    E2: snapshot.slice(snapshot.indexOf('Claude Code 支持 PreToolUse'), snapshot.indexOf('Claude Code 支持 Stop')),
+    E3: snapshot.slice(snapshot.indexOf('Claude Code 支持 Stop')),
+  };
+  const evidence = Object.entries(windows).map(([id, window]) => ({
+    id,
+    title: `证据 ${id}`,
+    fetch_event_id: `fetch-${id}`,
+    snapshot_path: snapshotPath,
+    snapshot_hash: snapshotHash,
+    context_window: window,
+    context_hash: sha256(window),
+    labels: [
+      { annotator: 'alice', read_event_id: `read-${id}-a`, force_by_axis: force() },
+      { annotator: 'bob', read_event_id: `read-${id}-b`, force_by_axis: force() },
+    ],
+  }));
+  const quote = (evidenceId: string, text: string) => {
+    const window = windows[evidenceId as keyof typeof windows];
+    const start = window.indexOf(text);
+    assert.ok(start >= 0, `quote not found: ${text}`);
+    return { evidence_id: evidenceId, quote: text, quote_start: start, quote_end: start + text.length };
+  };
+  return {
+    design: { title: '测试设计', version: '1', problem: 'p', method: 'm', scope: 's', non_goals: [] },
+    sources: [{ id: 'S1', url: 'https://example.com' }],
+    evidence,
+    claims: [{
+      id: 'C1',
+      text: 'Claude Code 支持会话开始事件。',
+      author: 'author',
+      author_force: force(),
+      annotations: [
+        { annotator: 'alice', read_event_ids: ['read-E1-a', 'read-E2-a'], force_by_axis: force() },
+        { annotator: 'bob', read_event_ids: ['read-E1-b', 'read-E2-b'], force_by_axis: force() },
+      ],
+      evidence_by_axis: { relation: ['E1'], modality: ['E1'], scope: ['E2'], temporality: ['E2'], numeric: ['E3'] },
+      axis_quotes: {
+        relation: quote('E1', 'Claude Code 支持 SessionStart 事件。'),
+        modality: quote('E1', 'Claude Code 支持 UserPromptSubmit 事件。'),
+        scope: quote('E2', 'Claude Code 支持 PreToolUse 事件。'),
+        temporality: quote('E2', 'Claude Code 支持 PostToolUse 事件。'),
+        numeric: quote('E3', 'Claude Code 支持 Stop 事件。'),
+      },
+      warrant_by_axis: { relation: 'r', modality: 'm', scope: 's', temporality: 't', numeric: 'n' },
+      falsifier: '如果证据中不存在该事件，则主张不成立。',
+      load_bearing: true,
+      depends_on: [],
+    }],
+    artifacts: [],
+    review_contract: { required_reviews: 2 },
+  };
+}
+
+function writePack(root: string, pack: unknown): string {
+  const file = path.join(root, 'design.yaml');
+  fs.writeFileSync(file, YAML.stringify(pack));
+  return file;
+}
+
+test('设计包通过双标注与逐轴校验', () => {
+  const root = path.join(scratch, 'valid');
+  fs.rmSync(root, { recursive: true, force: true });
+  const pack = makeFixture(root);
+  const result = validateDesign(writePack(root, pack));
+  assert.equal(result.ok, true, result.issues.join('; '));
+  assert.equal(result.hard_violations.length, 0);
+});
+
+test('引句不是上下文子串时校验失败', () => {
+  const root = path.join(scratch, 'bad-quote');
+  fs.rmSync(root, { recursive: true, force: true });
+  const pack = makeFixture(root);
+  pack.claims[0]!.axis_quotes.relation.quote = 'Claude Code 不支持';
+  const result = validateDesign(writePack(root, pack));
+  assert.equal(result.ok, false);
+  assert.ok(result.issues.some((issue) => issue.includes('子串')), result.issues.join('; '));
+});
+
+test('同一证据服务超过两个轴时校验失败', () => {
+  const root = path.join(scratch, 'too-many-axes');
+  fs.rmSync(root, { recursive: true, force: true });
+  const pack = makeFixture(root);
+  const claim = pack.claims[0]!;
+  const evidence = pack.evidence[0]!;
+  claim.evidence_by_axis = { relation: ['E1'], modality: ['E1'], scope: ['E1'], temporality: ['E1'], numeric: ['E1'] };
+  for (const axis of ['relation', 'modality', 'scope', 'temporality', 'numeric'] as const) {
+    claim.axis_quotes[axis] = {
+      evidence_id: 'E1',
+      quote: evidence.context_window,
+      quote_start: 0,
+      quote_end: evidence.context_window.length,
+    };
+  }
+  const result = validateDesign(writePack(root, pack));
+  assert.equal(result.ok, false);
+  assert.ok(result.issues.some((issue) => issue.includes('超过两个')), result.issues.join('; '));
+});
+
+test('账本能发现被改写的记录', () => {
+  const root = path.join(scratch, 'ledger');
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(root, { recursive: true });
+  const file = path.join(root, 'ledger.jsonl');
+  const ledger = new Ledger(file);
+  ledger.append('one', { value: 1 });
+  ledger.append('two', { value: 2 });
+  assert.equal(ledger.verify().ok, true);
+  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+  lines[0] = lines[0]!.replace('"value":1', '"value":9');
+  fs.writeFileSync(file, `${lines.join('\n')}\n`);
+  assert.equal(new Ledger(file).verify().ok, false);
+});
+
+test('状态机按顺序推进并在三轮后阻塞', () => {
+  let state = initialState();
+  state = advance(state, 'research');
+  state = advance(state, 'design');
+  state = advance(state, 'audit');
+  state = advance(state, 'review');
+  assert.equal(state.stage, 'review');
+  assert.throws(() => advance(state, 'approved'), /cannot advance/);
+  state = failToDesign(state, '第一轮');
+  assert.equal(state.stage, 'design');
+  state = advance(state, 'audit');
+  state = advance(state, 'review');
+  state = failToDesign(state, '第二轮');
+  state = advance(state, 'audit');
+  state = advance(state, 'review');
+  state = failToDesign(state, '第三轮');
+  assert.equal(state.stage, 'blocked');
+});
+
+test('触发词与批准声明可识别', () => {
+  assert.equal(isProposalPrompt('请设计一个 hook 方案'), true);
+  assert.equal(isProposalPrompt('今天天气如何'), false);
+  assert.equal(containsApprovalClaim('方案已经验证通过'), true);
+  assert.equal(containsApprovalClaim('方案仍在设计'), false);
+});
+
+test('Claude 拒绝输出使用 permissionDecision', () => {
+  const result = makeResult('claude', 'PreToolUse', { kind: 'deny', reason: '测试拒绝' });
+  const payload = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string } };
+  assert.equal(payload.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(result.exitCode, 0);
+});

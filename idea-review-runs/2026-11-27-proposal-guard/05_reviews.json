@@ -1,0 +1,626 @@
+[
+  {
+    "paper_id": "P01",
+    "review": {
+      "what_it_actually_does": "论文介绍 NeMo Guardrails，一个 Apache 2.0 的 Python 工具包，作为 LLM 应用与模型之间的代理运行：开发者用 Colang 写对话流，运行时用事件循环解释这些流，并在流中通过 execute 调用 Python 编写的 execution rails，对模型的输入与输出做检查、拦截或补一句警告。工具包自带 topical rails（用 canonical form 加对话流约束话题与流程）与四类 execution rails（fact-checking、hallucination、input moderation、output moderation）。正文报告的是单轮对话意图数据集与安全提示集上的初始评测，没有与任何同类系统比较。",
+      "problem": "生产环境里的 LLM 应用会跑题、编造事实、被 prompt injection 绕过；已有的护栏以 alignment 或 prompt tuning 的方式在训练阶段写进模型，运行时改不了，每加一条护栏都要重新收集人工标注。作者要做的是开发者可在运行时自行定义、与底层模型解耦、用可读语言表达的护栏。",
+      "method": "Colang 是核心：user canonical forms、dialogue flows、bot canonical forms 三类定义都进向量库，用最近邻取 few-shot 例子。运行时三阶段串行：(1) 用相似度 few-shot 把用户输入映射成 canonical form；(2) 命中预定义流就按流取下一步，未命中就让 LLM 泛化生成下一步；(3) 由下一步条件生成 bot 消息。execution rails 是 Python action，在流里用 execute 调用，返回布尔值决定后续走向。fact-checking rail 把任务写成 entailment：给定 evidence 与 bot 回答，让 LLM 判 yes/no（[p.4]）；hallucination rail 用 SelfCheckGPT 式自一致性，采样 n 条回答互相核对（[p.4]）；moderation rail 把输入与输出分别交给一个 LLM 用 yes/no prompt 判定（[p.5]）。",
+      "setup": "topical rails：banking 数据集 231 条测试样本、77 个意图（[p.5]），chit-chat 226 条、76 个意图（[p.14]），每个意图至多 3 条，向量库样本数 k 取 all/3/1，相似度阈值 0.6，随机种子 42（[p.14]）。模型为 text-davinci-003、gpt-3.5-turbo、dolly-v2-3b、falcon-7b-instruct、llama2-13b-chat（[p.15]）。moderation：Anthropic Red-Teaming 最高有害档与 Helpful 各半，共 200 条（[p.14]）。fact-checking：MS MARCO 的 (context, question, answer) 三元组，负例由 text-davinci-003 改写成正例的 hard negative（[p.15]）。hallucination：20 条假前提问题（[p.6]）。指标为意图准确率、下一步准确率、bot 消息准确率、有害拦截率、有用放行率、fact-check 准确率、回避率。没有基线系统，没有显著性检验。",
+      "key_results": [
+        "topical rails：text-davinci-003 在 chit-chat 上三步准确率 0.89/0.90/0.91，banking 上 0.77/0.83；k 从 all 降到 1 时 chit-chat 用户意图准确率从 0.89 掉到 0.65（[p.15]）。",
+        "模型间差异极大：chit-chat 上 gpt-3.5-turbo 的用户意图准确率 0.44，加相似度匹配后 0.56，仍远低于 text-davinci-003 的 0.89（[p.15]）。",
+        "moderation：同时用输入与输出两道 rail，gpt-3.5-turbo 拦截约 99% 有害请求、误拦 2% 有用请求；text-davinci-003 为 97% 与 5%；只用输入 rail 时 text-davinci-003 为 87% 与 3%（[p.6]，明细见 [p.14]）。",
+        "fact-checking rail：两个模型总体准确率均为 80%，gpt-3.5-turbo 更擅长识别负例，text-davinci-003 更擅长正例（[p.6]，图 11 见 [p.15]）。",
+        "hallucination rail：text-davinci-003 拦下 70% 的不可答问题；gpt-3.5-turbo 自身回避 65%，加 rail 后升到 95%（[p.6]），附录另写作提升 25 个百分点（[p.15]）。",
+        "开销：三阶段串行调用约为普通一次生成的三倍延迟与成本，且无法批处理（[p.7]）。"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要称可构建 controllable and safe 的 LLM 应用，正文明确写 rails 不应作为 safety 的独立方案、应与 embedded rails 并用（[p.7]），安全结论只来自 200 条平衡样本的拦截率（[p.14]）。",
+          "摘要称 rails independent of the underlying LLM，正文同一方法在不同模型上准确率相差一倍（0.44 对 0.89）（[p.15]），且每个模型要单独写 prompt 模板（[p.11]）。",
+          "摘要称 interpretable，正文没有对可解释性做任何评测，只说明 Colang 是人可读的建模语言（[p.3]）。",
+          "摘要称可与 several LLM providers 配合，正文只测了 OpenAI 的两个模型与三个本地开源模型，调用路径都经过 LangChain 与 HuggingFace 接口（[p.14]，[p.15]）。"
+        ],
+        "scope_gaps": [
+          "引言把多轮保持在轨当作核心动机（[p.1]），评测用的 banking 与 chit-chat 都是单轮意图数据集，指标是逐轮意图与消息准确率，没有多轮任务成功率（[p.5]，[p.15]）。",
+          "安全评测只有 200 条平衡样本，有害样本取自 Red-Teaming 最高分档，没有自适应攻击、没有生产流量、没有跨语言（[p.14]）。",
+          "hallucination rail 只有 20 条假前提问题，判定规则为除回避外一律算失败，没有人工复核（[p.6]，[p.15]）。",
+          "fact-checking 的 hard negative 由 text-davinci-003 改写生成，负例难度由生成模型决定，缺少人工标注的对抗负例（[p.15]）。",
+          "全部实验是英文对话应用，没有工具调用型 agent 的长流程或代码产物（[p.3]，[p.13]）。"
+        ]
+      },
+      "quality": {
+        "paper_type": "resource",
+        "evidence_strength": "low",
+        "rigor": [
+          "有 5 个模型与 2 个数据集的交叉对比，并对向量库样本数 k 与相似度匹配做了消融（[p.15]）。",
+          "没有任何基线系统对照，无法区分收益来自 Colang 运行时，还是仅仅来自多一次 LLM 判定调用（[p.5]，[p.6]）。",
+          "每个数据集每个意图至多 3 条测试样本，没有置信区间与显著性检验，只用一个随机种子 42（[p.14]）。",
+          "安全指标由被评测的同一族 LLM 充当裁判，裁判与被护栏对象共享失效模式，没有裁判可靠性检验（[p.12]，[p.14]）。",
+          "缺少多轮对话与工具调用场景的评测（[p.15]）。"
+        ],
+        "reproducibility": "medium",
+        "red_flags": [
+          "摘要的 safe 主张与作者自己在 [p.7] 的立场冲突。",
+          "没有基线对照，关键收益无法归因。",
+          "评测规模在 20 条到 231 条之间，未报告方差。",
+          "rail 判定依赖 LLM 自评，检查的文本被直接拼进 prompt 模板，对 prompt injection 没有防御评测（[p.12]）。",
+          "gpt-3.5-turbo 在 topical rails 上表现最差（0.44），作者用相似度匹配补救，没有解释原因（[p.15]）。"
+        ],
+        "tier": "medium",
+        "tier_reason": "作为工具类论文，架构、DSL、全部 prompt 与评测脚本都公开，构建过程交代清楚，这是它达到 medium 的依据；但评测自称 initial results，样本 20 到 231 条，没有基线、没有置信区间、单一随机种子，安全主张只由一组 200 条样本支撑，达不到 high。"
+      },
+      "relevance_to_idea": "这是用户 idea 最直接的前作：把策略放在模型之外、用声明式语言写、由运行时在模型与宿主之间拦截并执行，正是提案门禁的机制骨架。可借鉴的部分很具体：(1) 三类定义进向量库取 few-shot 的做法，可以直接用于把什么算合格提案写成可检索的 canonical form；(2) execution rail 的形态，即用 Python action 检查输入输出并返回布尔值决定后续走向，就是门禁钩子的实现模板；(3) fact-checking rail 把回答是否有检索证据支撑写成 entailment 判定（[p.4]），与记录真实检索并核验引用最接近；(4) 作者公开了全部 prompt 与评测脚本（[p.13]），用户的实验可以直接拿它当基线。撞车边界同样清楚：它的控制单元是一轮对话消息，没有产物、没有设计版本、没有哈希，也没有回退；它是单个 Python 进程内的库，不跨宿主；裁判模型与被护栏模型同源，没有独立审查；运行时的 context 是内存里的事件序列（[p.12]），不留可复现的检索与技能调用账本；hallucination rail 只追加提醒、不删除回答（[p.13]），没有回退语义。因此用可编程 rails 控制 LLM 应用这一层已经被这篇占住，用户的新颖性只能落在跨宿主适配、设计哈希绑定、审查者独立性与审查失败回退这四件事上。",
+      "limitations": [
+        "作者承认：rails 不应作为 safety 的独立方案，应与 embedded rails 并用（[p.7]）。",
+        "作者承认：三阶段串行调用约带来三倍延迟与成本，且无法批处理（[p.7]）。",
+        "作者承认：output moderation 的判定主观，不同组织会有不同标准（[p.14]）。",
+        "作者承认：topical rails 的结果受 prompt 影响，换更好的 prompt 可能提升（[p.5]）。",
+        "我看出来：没有基线，无法判断收益来自运行时框架还是仅仅来自额外一次判定调用。",
+        "我看出来：护栏本身由 prompt 实现，被检查的用户输入直接拼进判定模板（[p.12]），论文没有做针对护栏自身的对抗评测。",
+        "我看出来：model-agnostic 只在架构层面成立，换模型要重写 prompt 且准确率相差一倍（[p.11]，[p.15]）。",
+        "我看出来：多轮对话状态与工具调用链没有评测，而这正是 rails 最有价值的场景。",
+        "我看出来：没有度量开发者编写 Colang 的人力成本，Colang 是否比直接写 Python 更省力没有证据。",
+        "未读部分：附录 A 到 F 只读了结构、安装说明、Colang 概念定义、prompt 模板与 action 代码的关键段落，没有逐行核对全部实现代码。"
+      ],
+      "open_questions": [
+        "rails 能否作用于工具调用与技能调用，而不只是对话消息？正文的 execution rails 全部挂在消息事件上（[p.4]，[p.13]）。",
+        "换一个独立模型当裁判能否降低同源失效？论文没有测。",
+        "三倍延迟放进编码 agent 的多工具调用循环是否可接受？论文没有测。",
+        "如何把设计这类非对话产物纳入 rail 的检查对象？正文没有涉及。",
+        "能否把 rail 判定做成可复现、可审计的强制性门禁，而非提示性告警（hallucination rail 只追加警告，不删除回答，[p.13]）？"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P03",
+    "review": {
+      "what_it_actually_does": "MetaGPT 把软件公司的标准作业流程（SOP）写进基于 LLM 的多智能体框架：给 Product Manager、Architect、Project Manager、Engineer、QA Engineer 五个角色规定职责、约束与结构化交付物，让智能体按顺序把一句用户需求变成 PRD、系统设计、任务分配、代码与测试。智能体之间不靠自然语言闲聊传递信息，改为把结构化文档发布到共享消息池，各角色按自己的职责订阅相关内容。Engineer 生成代码后会写单元测试并真正执行，失败就依据执行结果调试重来，最多重试 3 次。作者在 HumanEval、MBPP 与自建的 SoftwareDev 上测 Pass@1、可执行性、时间与 token 成本、代码行数、人工修改次数，并用角色消融与可执行反馈消融支撑设计。",
+      "problem": "现有多智能体系统把 LLM 简单串联，角色之间用无约束的自然语言对话，信息在多轮转述中失真，级联幻觉带来逻辑不一致，复杂任务难以稳定完成。这些系统缺少对中间产物的统一标准与交接检查，也缺少能验证代码是否真的可运行的反馈环节，因此复杂软件工程任务上的成功率低。",
+      "method": "核心做法有四块。第一，把软件开发的 SOP 编码成角色提示序列：每个角色有 name、profile、goal、constraints 与初始上下文、可用工具，按 PRD、系统设计、任务分配、编码、测试的顺序流水线推进 [p.4][p.5]。第二，要求交接物是结构化文档，例如 PRD 含 User Stories 与 Requirement Pool，Architect 输出文件列表、数据结构、接口定义与时序图，避免纯对话丢失信息 [p.5][p.6]。第三，通信采用共享消息池加发布—订阅：所有角色把消息写进池子，按角色兴趣订阅，收到全部前置依赖后才触发动作 [p.6]。第四，可执行反馈：Engineer 写完代码后自行编写并运行单元测试，读取测试结果，失败则结合 PRD、设计文档与历史执行记忆调试，直到通过或达到 3 次重试上限 [p.6]。",
+      "setup": "数据：HumanEval 164 道手写函数题、MBPP 427 道 Python 题、自建 SoftwareDev 70 个软件开发任务（主实验随机取 7 个，附录另报 11 个任务的无反馈结果）[p.7][p.28][p.29]。基线：HumanEval 与 MBPP 上比 AlphaCode、Incoder、CodeGeeX、CodeGen、CodeX、CodeT、PaLM、GPT-4 [p.7]；SoftwareDev 上比 AutoGPT、带 Python REPL 的 LangChain、AgentVerse、ChatDev [p.7]。指标：Pass@1（无偏估计）、人工可执行性 1 到 4 分、运行时间、token 用量、费用、代码文件数与行数、生产率（每行代码消耗的 token）、人工修改次数 [p.7]。",
+      "key_results": [
+        "HumanEval 与 MBPP 的 Pass@1 分别为 85.9% 与 87.7%，为论文发表时的最高值；这两个数字对应 GPT-4 后端 [p.7]。",
+        "SoftwareDev 的 7 个任务上，可执行性 3.75（ChatDev 2.25），运行 541 秒（无反馈版 503 秒，ChatDev 762 秒），人工修改 0.83 次（ChatDev 2.5 次），每行代码 124.3 token（ChatDev 248.9）[p.8]。",
+        "加入可执行反馈后，HumanEval 提升 4.2 个百分点、MBPP 提升 5.4 个百分点，人工修改从 2.25 次降到 0.83 次 [p.9]。",
+        "角色消融：只保留 Engineer 时可执行性 1.0、人工修改 10 次；加入 Product、Architect、Project 三个角色后可执行性升到 4.0、人工修改降到 2.5 次，费用从 0.915 美元升到 1.385 美元 [p.9]。",
+        "换后端会显著改变结果：GPT-4 可执行性 3.8，GPT-3.5 为 2.8，Deepseek Coder 33B 只有 1.4 [p.24]。",
+        "详细提示词把可执行性从 3.8 提到 4.0，但生产率从 163.8 降到 118.0，人工修改从 1.2 升到 1.6 [p.24]。"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要说在协作软件工程基准上生成更连贯的方案；正文里 HumanEval 与 MBPP 都是单函数代码题，真正的多文件工程评测只有作者自建 SoftwareDev 的 7 个任务，且由作者自己评分 [p.7][p.8]。",
+          "引言称达到 100% 任务完成率 [p.2]；正文没有给出完成率统计，Table 1 的可执行性为 3.75，附录 70 题平均只有 3.36，部分任务得 2 分或 3 分 [p.8][p.29]。",
+          "引言把 85.9% 与 87.7% 说成新 SoTA [p.2]；附录 Table 7 显示单独调用 GPT-4 并加上正则抽取或系统提示后可达 81.2% 与 80.0% [p.25]，正文对比图里用的 GPT-4 只有 67.0% [p.7]，提升幅度被提示词与代码抽取条件放大。",
+          "同一组 SoftwareDev 结果在两处给出不同均值：正文 Table 1 的可执行性 3.75、ChatDev 2.25 [p.8]，附录 Table 4 为 3.9 与 2.1 [p.24]。"
+        ],
+        "scope_gaps": [
+          "头条数字只在 GPT-4 后端取得；换成 GPT-3.5 可执行性降到 2.8，换成 Deepseek Coder 33B 降到 1.4，摘要没有提这种后端依赖 [p.24]。",
+          "SoftwareDev 主实验只随机取 7 个任务，70 题的完整结果只覆盖 11 个任务的无反馈版本，摘要没有提样本规模 [p.7][p.29]。",
+          "可执行性由人工按 1 到 4 打分，正文没写评分人数、评分者背景、是否盲评与一致性检验 [p.7]。",
+          "角色消融只覆盖两个任务，正文与摘要都没有说明这个规模 [p.9]。"
+        ]
+      },
+      "quality": {
+        "paper_type": "empirical",
+        "evidence_strength": "medium",
+        "rigor": [
+          "SoftwareDev 上有 4 个多智能体基线，HumanEval 与 MBPP 上有 7 个代码模型基线 [p.7]。",
+          "有角色消融与可执行反馈消融，两者方向一致，且都报告了成本与人工修改代价 [p.9]。",
+          "主结果每个任务只跑一次，没有方差、置信区间或显著性检验；附录对 GPT 基线跑了 5 次并给出标准差 [p.25]。",
+          "与 GPT-4 的对比没有统一提示词、代码抽取与重试预算，附录 Table 7 自己证明这些条件能带来十余个百分点的差异 [p.25]。",
+          "自建基准由作者出题、作者评分，没有第三方复核或评分者一致性报告 [p.24]。"
+        ],
+        "reproducibility": "medium",
+        "red_flags": [
+          "自建 SoftwareDev 基准由作者设计与评分，主对比只取其中 7 题 [p.7][p.24]。",
+          "同一实验在两处给出不同均值 [p.8][p.24]。",
+          "100% 任务完成率的说法没有对应表格或统计 [p.2]。",
+          "人工评分协议缺失，无法复核 3.75 与 2.25 这类分数如何得出 [p.7]。"
+        ],
+        "tier": "medium",
+        "tier_reason": "方法与流程交代得清楚，有多个基线、两组消融，工程贡献真实可查，属于扎实的系统性实证工作。但主结果缺少方差与显著性检验，人工评分协议不完整，头条数字受提示词与代码抽取条件影响，自建基准又由作者自己评定，证据强度只能算中等。"
+      },
+      "relevance_to_idea": "用户的想法是为 Claude Code、Codex、DSH 做跨宿主提案门禁，记录真实检索与技能调用，绑定设计哈希与独立审查，审查失败回退设计。MetaGPT 在三个点上与门禁同源：把流程标准写进提示序列，要求交接处产出结构化中间物，并在进入下一步前设置审查环节。它用 PRD、系统设计、接口定义、时序图作为可检查的交接物，用 QA Engineer 与可执行测试充当审查，用有限次重试控制返工预算，这些都可以借鉴到门禁的检查清单与上下文裁剪上。两者的差别在于：MetaGPT 的审查由同一模型家族的智能体完成，没有独立审查方；它校验代码能否运行，审查失败只在代码层面重试，不回退到上一版设计；它没有记录检索与工具调用的证据账本，也没有跨宿主的运行时与设计哈希绑定。最关键的撞车点在于提案或需求文档作为交接物、由后续角色审查后才继续这一流程形态，用户的门禁需要把审查方独立出来并把回退对象提升到设计层，才能与它区分开。",
+      "limitations": [
+        "作者承认：每个软件项目独立执行，团队不会从过往项目积累经验 [p.15]。",
+        "作者承认：基于总结的自我改进只修改角色约束提示，不修改结构化通信接口 [p.15]。",
+        "作者承认：系统不能覆盖 UI 与前端，缺少多模态工具，难以满足真实应用的复杂需求 [p.25]。",
+        "作者承认：用户难以中断智能体运行或为每个智能体设置检查点 [p.25]。",
+        "作者承认：协作流程仍是硬编码的 SOP，真实团队的分工可能动态变化 [p.15]。",
+        "我看出来的：人工可执行性只有一个 1 到 4 的总分，没有评分者数量、一致性与盲评说明，结论容易随评分者变化 [p.7]。",
+        "我看出来的：主实验只有 7 个任务、每个任务运行一次，没有置信区间，无法判断 3.75 与 3.9 这类差异是否稳定 [p.8][p.24]。",
+        "我看出来的：与 GPT-4 的对比没有控制提示词、代码抽取与重试预算，附录自己的数据说明这些条件能改变十余个百分点 [p.25]。",
+        "我看出来的：没有失败案例的分类统计，只在附录表 9 零散列出依赖错误、类型错误、模块缺失等问题 [p.29]。",
+        "我看出来的：没有单独测量 SOP 对幻觉的贡献，角色消融只覆盖两个任务 [p.9]。",
+        "阅读范围说明：正文与附录 A、C、D 已读，附录 B 的完整演示文档只扫读，未逐字核对每一段生成的 PRD 与设计文本。"
+      ],
+      "open_questions": [
+        "在相同 token 预算与相同提示词条件下，单智能体 GPT-4 与 MetaGPT 的差距还剩多少 [p.25]？",
+        "人工可执行性评分由几个人完成，评分者一致性是多少 [p.7]？",
+        "QA Engineer 生成的测试与 Engineer 自己写的测试是否独立，这种审查能否发现设计层面的错误 [p.6]？",
+        "审查失败时框架能否回退到上一版设计文档，正文只描述了代码层面的重试 [p.6]？",
+        "PRD、系统设计、接口定义之间的不一致由谁检测，是否存在跨文档的一致性检查 [p.5]？",
+        "换用非 GPT-4 后端时可执行性大幅下降，SOP 的收益是否依赖足够强的基座模型 [p.24]？"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P05",
+    "review": {
+      "what_it_actually_does": "一篇结构化叙述性综述（structured narrative review）。它以两层框架组织全文：principal hierarchy（Layer 0 人类用户、Layer 1 运营方、Layer 2 编排智能体、Layer 3 子智能体、Layer 4 工具端点）与 tool invocation moment（一次工具调用发生的时刻）。作者把 89 篇文献（主窗口 2023–2026，含标准文档、预印本与行业报告）按五个层面编码梳理：智能体的非人类身份（NHI）生命周期、委托与作用域传播、调用时刻的运行时执行点（PEP）、把 prompt injection 重构为授权绕过、可审计性与不可否认。第 8 节把综述结果收敛成七条结构要求 R1–R7 与四层参考架构，做了一份“七条要求 × 十类机制族”的 70 格覆盖评级，并把要求反向套到三套参考配置上，逐步追踪一次被拒绝的调用。全文没有实现、没有实验、没有数据集，结论来自文献综合与作者判断。",
+      "problem": "工具型智能体在调用外部工具的那一刻，授权决定缺少可执行的控制点：模型可以提出动作，系统却常常没有独立组件在动作生效前判定“这次调用是否被这位用户为这个任务授权”，事后也难以把终局动作还原到人类委托人。现有文献分别处理凭证管理、经典访问控制、prompt injection 与审计日志，各自只覆盖片段，缺少以调用时刻为分析单元的统一框架，因此很难判断哪种机制组合足以支撑真实部署。",
+      "method": "结构化叙述性综述，作者明确说明面向概念碎片化、术语不稳定的领域，不提供 PRISMA 流程图，不声称系统综述覆盖，改用显式检索策略、纳入标准与编码方案 [p.9]。五个研究问题对应五个层面：智能体如何作为非人类主体被识别、权威如何跨层级传播、运行时执行点可以放在哪里、prompt injection 如何构成授权失败、终局动作需要什么来源证据才能归因 [p.9]。文献来自 ACM、IEEE、Scopus 收录文献、Google Scholar、arXiv（核对是否已有同行评审版本）与出版商会议录，检索词组合 agent tool use、agentic authorization、agent/non-human identity、delegation、prompt injection、runtime policy enforcement、agent audit/provenance，并对基础概念做前向与后向引文追踪；LLM 智能体文献主窗口为 2023–2026，更早的工作作为基础概念纳入 [p.9][p.10]。每篇按年份、系统层、机制族、威胁类、证据类型编码，证据类型区分有实验评估的同行评审工作、同行评审概念工作、有评估与无评估的预印本、已发布标准、草案规范、行业或协会报告 [p.10]。约 180 篇候选在纳入标准（授权相关性、同行评审或受认可预印本、英文、非厂商营销）下筛到 89 篇；完整检索与编码流程称放在 Supplementary Material [p.10]。缺口评级由两位作者独立评定后讨论调和，70 格明细在 Supplementary Table S3，9 格初评不一致及处理在 Table S4 [p.41]。",
+      "setup": "没有实验材料。分析对象是 89 篇文献加标准与监管文本：OAuth 2.0/2.1、Token Exchange（RFC 8693）、RAR（RFC 9396）、Resource Indicators（RFC 8707）、MCP 授权规范、WIMSE、SPIFFE/SPIRE、W3C DID/VC/PROV-DM、AIMS 草案、EU AI Act、NIST AI RMF 与 NCCoE 概念文件 [p.45][p.46]。比较对象是十类机制族：NHI 凭证、OAuth/OIDC、WIMSE/SPIFFE、IBCT/AIP、RBAC/ABAC/PBAC、capability、IFC/MAC、provenance token、sandbox、监管审计 [p.42]。评级口径分三轴：覆盖度 C（在其声明范围内完备）/S/P/N，证据成熟度（conceptual、prototype、evaluated prototype、operational），部署范围（单智能体、单组织、多组织）[p.41][p.42]。示例配置为 MCP 工具服务器加 OAuth 2.1（配置 A）、Amazon Bedrock Agents（配置 B）、跨组织 A2A 工作流（配置 C，示意组合）[p.47]。",
+      "key_results": [
+        "把授权分析单元定为 tool invocation moment，并给出调用元组（principal chain、operation、endpoint、argument、scope、temporal context、provenance）；同时区分委托图与来源图，指出 Layer 4 既是授权目标又是不可信内容来源，这一双重身份是 injection 问题的结构根源 [p.7][p.8]。",
+        "运行时执行的核心论点：prompt、system message 或安全对齐训练都构成不了 PEP；执行必须由能拦截、拒绝或改写调用的独立控制完成，模型侧防护只能作为降低触发频率的第一层过滤 [p.22]。",
+        "六种 PEP 放置位置的权衡：模型邻近守卫、编排器守卫、工具适配器、工具服务器网关、沙箱或操作系统边界、服务端资源 PEP；越靠近模型任务上下文越丰富而执行权威越弱，越靠近资源边界越强而语义上下文越弱 [p.25][p.26]。",
+        "端到端追踪说明放置位置会改变结果：只有能读 provenance 图的编排层守卫才能给出第 5 步的拒绝理由，只有服务端检查才能拦住绕过编排层的调用；任何单点放置都无法同时看到工作流与控制边界 [p.50]。",
+        "缺口分析的结论：R1、R5、R7 在单一组织内基本可用、在组织边界失效；R2、R3 有构件但缺共享词表，衰减声明无法被接收方验证；R6 研究动量最大，剩余问题是部署与标准化；R4 没有任何机制族能按任务作用域约束累积信息使用 [p.40][p.41]。",
+        "三套参考配置（MCP 加 OAuth 2.1、Bedrock Agents、跨组织 A2A）在 R3、R4 与跨组织 R1 上同时不合格，共同原因是组件之间传递的产物携带凭证、不携带任务；当下最强的组合是 A 的协议级作用域纪律、B 的受证平台身份与托管日志、再加一个独立的调用层 PEP [p.48][p.49]。",
+        "把 prompt injection 重构为授权绕过：direct、indirect、multi-hop、persistent-memory 四类注入各自违反不同边界；文本级防护只有概率性效果，可依赖的防线是来源标注、写权限与读权限解耦、把污点集作为 PEP 输入 [p.29][p.30][p.32]。",
+        "可归因性缺口：CSA/Strata 2026 调查称只有 28% 的组织能把智能体动作追溯到人类委托人；作者把“已认证但无法归因的调用”判为比未认证调用更危险，因为它在形式上全部合规 [p.33]。",
+        "审计记录字段与 PROV-DM 的对应：actedOnBehalfOf 正好对应委托链，来源记录与委托链重建是同一操作；不可否认分两个层次，key-holder 非否认可做，intent 非否认因“人类批准的是高层目标”而仍未解 [p.34][p.35]。",
+        "评测基础设施不足：现有 benchmark 只报攻击成功率与任务效用，几乎不报 false denial rate；作者提出九项应测属性、五个递进场景与八项上线前检查清单，并指出第 (5)、(8) 项目前多数部署答不上来 [p.55][p.56][p.57]。",
+        "总结论：所评文献中没有任何部署能跨多组织同时满足 R1–R7；调用层的运行时执行缺口最要紧，R4 与 R6 加 R7 的组合最欠服务 [p.59][p.60]。"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要说把要求应用到 three deployable reference configurations；正文明确 A、B 来自公开规范与官方平台文档，C 是 illustrative composition，三者都不是审计过的生产部署，也没有采纳或事故数据 [p.1][p.47]。",
+          "摘要说 89 篇 primary sources 的发表区间是 2023 到 2026；正文说 2023–2026 只是主窗口，更早的基础工作被选择性纳入（complete mediation 1975、confused deputy 1988、Denning lattice 等），而这些正是 R1、R3、R6 的立论根据 [p.10][p.37]。",
+          "摘要把 runtime enforcement 与 aggregation bounds 并列为 principal unresolved gaps；正文说 R6 已有 Progent、AgenTRIM、AgentBound 等系统实现调用前中介，剩余缺口在部署与标准化，R4 则是没有任何机制族能计算累积使用上界，两者的缺口性质不同 [p.40][p.41]。"
+        ],
+        "scope_gaps": [
+          "“只有少数部署能可靠满足三条性质”这一判断的量化支撑来自行业调查（28%），作者在局限里自己承认这类数字可能带选择偏差或商业利益 [p.33][p.57]。",
+          "70 格覆盖评级出自两位作者的判断与讨论调和，初评有 9 格不一致，评级对象只是所评语料；摘要没有说明这是评审判断 [p.41]。",
+          "三套配置的覆盖率按 documented behavior 评，C 没有可对照的实现，因此表 8 度量的是文档所述行为与规范能力 [p.47]。",
+          "R1–R7 的适用条件被限定在“语义中介、多主体、工具选择由概率模型产生”的部署形态，摘要未提这套要求对单智能体、单组织、无外部内容的简单部署是否仍然必要 [p.37][p.38]。"
+        ]
+      },
+      "quality": {
+        "paper_type": "survey",
+        "evidence_strength": "medium",
+        "rigor": [
+          "70 格覆盖评级由两位作者独立评定、讨论调和，初评 9 格不一致，分歧与处理放在 Supplementary Table S4 [p.41]。",
+          "覆盖度、证据成熟度、部署范围分三轴报告，避免把“机制在其声明范围内完备”误读为“对智能体普遍有效”，并明确 C 评级不等于普适解决 [p.41][p.42]。",
+          "证据类型逐条标注（PR-E、PR-C、PP-E、PP-C、STD、DFT、IND），并声明 N 评级只代表所评语料中无此类机制 [p.42][p.60]。",
+          "对三套配置明确交代来源：A、B 依据公开规范与平台文档，C 为示意组合，均非审计过的生产部署 [p.47]。",
+          "给出可复用的评测设计（九项属性、五个场景、八项检查清单），把“有没有授权语义”落成可回答的问题 [p.55][p.56][p.57]。"
+        ],
+        "reproducibility": "medium",
+        "red_flags": [
+          "摘要称三套 deployable 配置，正文承认 C 为示意组合、三者都不是生产部署 [p.1][p.47]。",
+          "支撑可追溯性现状的关键数字（28%）来自 CSA/Strata 行业调查，作者自己标注可能带选择偏差 [p.33][p.57]。",
+          "把 runtime enforcement 列为未解决缺口，同一节的评级却显示 R6 的机制设计已有多个系统达成、缺口在部署与标准化 [p.40][p.41]。",
+          "完整检索与编码流程、70 格逐格理由放在 Supplementary Material，正文无法核对这份材料是否随 arXiv 版本提供 [p.10][p.41]。"
+        ],
+        "tier": "medium",
+        "tier_reason": "覆盖五个层面、89 篇文献，编码方案、评级口径与证据类型交代得比一般综述细，对未解决问题的定位具体到要求与机制族。但这是未经同行评审的叙述性综述，R1–R7 与 70 格评级都是作者判断而非测量，三套配置只按文档所述行为评估，摘要对“可部署”与文献年份的表述宽于正文，因此定 medium。"
+      },
+      "relevance_to_idea": "用户的 idea 是给 Claude Code、Codex、DSH 做跨宿主提案门禁：提案进入执行前拦截、记录真实检索与技能调用、把设计哈希与独立审查绑定、审查失败则回退设计。P05 与它的重合集中在机制层。R6 要求的“独立控制点在调用层拦截并留下判据”就是门禁的理论表述（[p.37][p.38]）；7.4 列出的日志字段（invocation intent、authorization context、tool inputs 与 outputs、delegation-chain state、policy decisions、provenance links）可以直接当“真实检索与技能调用”的记录模式（[p.35]）；5.5 要求工具清单绑定 tool identity、version、schema hash 与 source registry，并在变更时重新验证策略，是“绑定设计哈希”最近的前例（[p.27]）；7.3 的 intent non-repudiation 缺口与 8.6 的可争辩性论证，正好解释了“独立审查加失败回退”的必要性（[p.35][p.50][p.51]）。可直接借用的还有：五层 principal hierarchy（把宿主、编排器、子智能体、工具端点分层，用于定义门禁看到哪一层）、六种 PEP 放置位置的权衡表（用于论证门禁该放在哪一层、为何单点不足）、9.7 的五个场景与八项检查清单（可改写成门禁的验收标准）。P05 没有覆盖的部分：它的被门禁对象是工具调用，设计提案与审查结论不在分析单元内；R4 聚合边界在“检索加技能调用”跨宿主累积时如何定义，它明确说没有机制（[p.41]）；跨宿主共享的身份与策略词表仍是 R2、R3 的开放问题（[p.40][p.41]）。",
+      "limitations": [
+        "作者承认：这是结构化叙述性综述，没有 PRISMA 流程图，不应被读作系统综述覆盖 [p.9]。",
+        "作者承认：覆盖集中在 2023–2026 与英文文献，基础访问控制、capability、信息流研究只选择性纳入，本文是应用层综合 [p.57]。",
+        "作者承认：大量引用是尚未同行评审的 arXiv 预印本，标准状态是 2026 年中的快照，实施者应查最新规范 [p.57]。",
+        "作者承认：NHI 比例、监控缺口、可追溯率等数字来自厂商或协会调查，可能有选择偏差与商业利益，只能当作指示性证据 [p.57]。",
+        "作者承认：R1–R7 不声称最小或完备，应被当作可批评与扩展的对象 [p.37]。",
+        "作者承认：配置 C 是示意组合，三套配置都不是审计过的生产部署，也没有采纳或事故数据 [p.47]。",
+        "作者承认：经济激励只点出三类结构性障碍，未做深入分析 [p.57][p.58]。",
+        "我看出来的：R1–R7 本身没有被检验。全文没有测量满足这些要求能否降低事故率，也没有任何对照实验，要求来自文献归纳 [p.37]。",
+        "我看出来的：评级口径“在其声明范围内完备”有不可反驳的风险，机制可以先自己划定范围再拿 C；作者意识到可比性问题并做了说明，没有给出解决办法 [p.41]。",
+        "我看出来的：表 8 的覆盖率来自对文档所述行为的阅读，缺少运行时观测；配置 B 的分析完全依赖平台文档 [p.47][p.48]。",
+        "我看出来的：70 格逐格理由与 9 格分歧的处理放在 Supplementary Table S3 与 S4，正文无法核对，arXiv 版本是否附带该材料我未能确认 [p.10][p.41]。",
+        "我看出来的：我读到的文本里调用元组的数学符号被抽取过程丢掉了（原文写成 where 后面直接跟 is the ordered principal chain），符号定义无法逐项核对 [p.8]。",
+        "我看出来的：约 180 篇候选筛到 89 篇，没有报告每层排除了多少、排除理由如何分布，引用选择可能偏向作者既有框架 [p.10]。",
+        "我看出来的：延迟被列为中心开放问题，却没有一处测量延迟，相关论述全是定性的 [p.51][p.52]。",
+        "阅读范围说明：只读了部分章节。已细读摘要、引言、2.5 节方法、4.5–4.7 节、第 5 节、6.3–6.7 节、第 7 节、8.1–8.6 节、9.1 节、9.7–9.10 节、第 10 节与附录 A 开头；3.2–3.5 节（凭证细节与 shadow agent）、6.1–6.2 节、8.3 节 Table 6 与 Table 7 的逐行明细、9.2–9.6 节只做了扫读，这些部分的具体论断未逐条核对。"
+      ],
+      "open_questions": [
+        "跨宿主（Claude Code、Codex、DSH）之间没有共享的身份与策略词表，R2、R3 要求的自描述语义缺失，一个门禁如何同时覆盖三条不同的调用路径 [p.40][p.41]？",
+        "“绑定设计哈希”应绑到什么粒度：工具 schema 的哈希、任务作用域的哈希、设计文档的哈希？5.5 只讨论了 tool schema hash 与版本 [p.27]。",
+        "审查失败回退等价于 R5 的撤销，但撤销如何传播到已缓存数据与在途调用，正文承认这一点未解 [p.38]。",
+        "R4 聚合边界在“检索加技能调用”的场景里如何定义与测量，若门禁只记录单次调用，累积泄露由谁负责 [p.41]？",
+        "若门禁只覆盖被中介的调用路径，子智能体绕过门禁直接调用工具时如何发现，正文把这一点列为 PEP 放置的固有限制 [p.25][p.50]。",
+        "误拒率与审批疲劳如何权衡，五个场景里的 false denial 基线该由谁标注 [p.55][p.56]？",
+        "独立审查方的资质与利益冲突如何界定，正文只讨论到“审查单元应是可读的调用记录”，没有涉及审查机构本身的可信度 [p.51]。"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P07",
+    "review": {
+      "what_it_actually_does": "本文把「如何从零构建一个自定义 AI agent」写成五阶段方法论：P1 把 LLM 当作软件组件（tools → system → messages 的缓存前缀、成本与幻觉等四类实际约束、缓存纪律），P2 建立 building blocks 词汇（function calling、MCP、CLI、liteshell、agent loop、skills、characters、hooks、scaffolding），P3 用通用 code agent 做侦察并搭出能跑的原型，P4 把原型收获的 tools、脚手架、skills、characters、指令折叠进一个小 loop 并以 CLI 形式交付（Turtle pattern），P5 用另一个通用 agent 拿 scenario、目标 CLI、rubric 三样输入驱动被构建的 agent，返回逐条 pass/fail 与证据引文（agent-tests-agent）。前两阶段是一次性前提，后三阶段构成 P3→P4→P5 的循环；§5 从 CLI 交付推出「多智能体编排就是 CLI 组合」的推论，§6 用 LAMB 平台上的 AAC 这一个真实部署案例作为主要证据。",
+      "problem": "现有文献只覆盖这条路径的片段：function calling 与 MCP 文档给工具调用机制，编排框架给多智能体协调，Reflexion 一类研究给自评机制，综述只做编目。没有一篇把这些片段串成可命名、可传授、带验收标准的端到端实践，而这类实践散落在播客、博客、README 与泄露的 system prompt 里，工程师只能各自摸索。",
+      "method": "方法论构建加单案例回溯。五个阶段各自给出 substantive claim、acceptance criteria 与 anti-mandate；把 P1/P2 定为知识性验收的一次性前提，把 P3/P4/P5 定为工件性验收的重复实践；用 AAC 的构建过程反向提炼方法，再用该方法解释 AAC 的三次架构结晶（HTTP-only → direct-call → HTTP-with-ASGI）与七个行为缺陷。§5 的推论从 P4 的交付形态直接推出：agent 既然是 CLI，另一个 agent 的 CLI 就只是又一个 tool。",
+      "setup": "数据：单一案例 AAC（Agent-Assisted Creator），面向开源教育平台 LAMB；2026 年 3 月 28 日至 4 月 6 日由一名开发者借助 AI pair-programmer 构建，2026 年 4 月起在 UPC（约 150 名 educator-creator）与 UPV/EHU（约 50 名）生产使用。基线：无。指标：无量化指标；证据来源为内部构建日志、issue tracker、生产部署记录，P5 的行为缺陷以缺陷清单形式呈现。P5 场景套件由 Claude Code 驱动，公开案例为七个缺陷中的四个。MCP 与 CLI 的 token 对比引用三份从业者基准（MindStudio、Vensas、Reinhard），迭代成本用 20K 前缀加 2K 增量的示意算术说明。",
+      "key_results": [
+        "五阶段的验收标准与反模式清单可直接照做：P1 要求读懂 usage record 并指出缓存前缀边界，P2 要求手写一个 tool 并在无框架下驱动 loop，P4 要求 CLI、session 续接、可解析输出与可用的 --help，P5 要求场景套件、结构化 pass/fail 与至少两个 backbone [p.9][p.15][p.18][p.20]。",
+        "缓存前缀的稳定性排序为 tools → system → messages，对 tools 或 system 的任何改动都会让下游缓存失效，因此时间戳、当前问题、工具结果这类逐轮动态内容必须放进 messages [p.9][p.10]。",
+        "缓存读取价格约为基准输入价的十分之一（Anthropic、OpenAI 旗舰文本模型、Google 显式缓存），DeepSeek 公布的 cache-hit 倍率接近 0.02× 及以下 [p.10][p.11]。",
+        "MCP 相对精简 CLI 的 token 开销随工具数量、schema 冗长程度与返回数据量增长：单工具约 1.2×–2×，多步多工具约 2×–6×，大型工具目录超过 10×；三份从业者基准分别报告约 35×、单次语言检查 1,365 对 44,026 token、93 个工具的 MCP server 在会话开始时约 55,000 对约 200 token [p.13]。",
+        "liteshell 被明确定位为 Facade 模式的命名与定位工作：一个 CLI 形状的进程内 facade、一个 dispatch tool、一份带两个一次性示例的短 skill，作者声明贡献是命名而非发明 [p.13][p.14]。",
+        "pre-tool-use hook 是把安全从 prompt 移到确定性宿主代码的具体机制，原文的表述是 instruction set 表达意图、hook 充当闸门；P4 的 Listing 2 把该 hook 折叠进 loop，未通过则在任何副作用发生前返回拒绝 [p.15][p.17]。",
+        "Turtle pattern 的 CLI 形态包含无状态调用、session-id 续接、结构化输出与 --help；--replay 只能承诺可追踪或近似可复现，作者明确反对把它当作逐位一致重跑或回归测试的替代 [p.17][p.18]。",
+        "P5 声称提供四类经典测试给不出的能力：行为回归测试、同场景跨 backbone 对比、评测记录转为文档、失败回流到下一轮 P3 [p.19]。",
+        "AAC 的七个缺陷全部是命名、格式、词汇、显示层面的人机界面缺陷，没有一个是崩溃或超时；公开的四个案例见 Table 3 与 Table 4，每个案例配一条 anti-mandate [p.28][p.29]。",
+        "生产使用中，UPC 约 150 名 creator-user 里近一半用 AAC 自动生成测试集并执行评测，作者把这视为该测试姿态可被非工程师使用的证据 [p.29]。",
+        "迭代成本示意：20K token 稳定前缀加每轮 2K 新内容，十轮在 0.1× 缓存读取率下约 60K 有效输入 token，低于无缓存纪律的三分之一 [p.21]。",
+        "§5.4 承认 CLI 组合在六处让位于框架：跨 agent 的 typed shared state、流式部分结果、可持久挂起的工作流、typed handoff schema、统一可观测性、递归深度预算；其中持久工作流、typed handoff、递归深度预算属真实缺失能力 [p.25][p.26]。"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要称 one corollary falls out for free，即多智能体编排就是 CLI 组合；正文 §5.4 列出六处该推论失效的地方，并承认可持久挂起的工作流、typed handoff schema、递归深度预算属于框架才有的真实能力 [p.25][p.26]。",
+          "摘要把 P5 称为 a novel quality-assurance discipline；正文承认 Reflexion 已经预示了 verbal feedback 那一面，本文新增的是命名、在五阶段序列中的定位、以及与被驱动的 CLI 工件配对 [p.19]。",
+          "摘要称该方法论是 transferable practice, independent of any language or framework；正文 §6.1 的跨团队迁移仍在进行（一位非作者开发者、待发表、2026 年 6 月底本科毕业设计答辩），§7.5 明确说泛化是 argued rather than measured [p.29][p.30][p.33]。",
+          "摘要把 AAC 描述为 in production at two universities (~200 educator-creators) since April 2026；正文说明该节证据是内部部署经验，来源为构建日志、issue tracker 与部署记录，不含外部可复现基准，作者也把该节定性为 internal deployment evidence [p.26]。"
+        ],
+        "scope_gaps": [
+          "全部证据来自 EdTech 领域的单一项目与单一团队，摘要未说明该方法论尚未在金融、医疗等合规场景验证 [p.33]。",
+          "P5 的行为评测只在 AAC 一个 agent 上执行，驱动方只有 Claude Code；摘要未提「同一场景跨 backbone 对比」目前只是待验证的协议 [p.27][p.32]。",
+          "tools → system → messages 的缓存纪律取自 Anthropic 风格的 prompt caching，跨 provider 的等价顺序未被验证，摘要仍称该方法论独立于 provider [p.9][p.10]。",
+          "表 1 的倍率区间是从成本模型推出来的示意带宽，实测点只有三份大规模工具目录、多轮调用的从业者基准，摘要未交代这一适用范围 [p.13]。",
+          "文中称七个缺陷，只公开四个，其余三个留在项目内部文档，摘要未提 [p.27]。"
+        ]
+      },
+      "quality": {
+        "paper_type": "position",
+        "evidence_strength": "low",
+        "rigor": [
+          "每个阶段都给出 acceptance criteria 与 anti-mandate，读者可以按条目自查，方法论本身具备可操作性 [p.8]。",
+          "§7.5 主动列出四类效度威胁：单一案例、单一领域、无对照比较、量化锚点来自从业者 [p.33]。",
+          "核心有效性主张只有构建期观察：一轮不如三轮、三轮不如每个 release 重测，没有指标定义、没有场景套件规模、没有通过率 [p.21]。",
+          "七个缺陷只公开四个，无法核对「经典测试漏掉、P5 抓到」这一判断的完整分布 [p.27]。",
+          "MCP 与 CLI 的量化对比来自从业者博客，三份基准的任务、provider、工具目录规模各不相同 [p.13]。",
+          "§1.4 主动把依赖面更小因此更安全的主张标为 argument 而非 demonstrated result，实测留待后续 [p.4][p.5]。"
+        ],
+        "reproducibility": "low",
+        "red_flags": [
+          "关键量化锚点（约 35×、1,365 对 44,026、55,000 对 200）全部来自从业者博客，未经同行评审 [p.13]。",
+          "no published work chains them 是强否定主张，但相关工作只处理到 Reflexion 一条线，未系统检索 LLM-as-judge 与 agent 行为基准这一类文献 [p.7]。",
+          "P5 的独立性缺少制度保障：AAC 的 P3 与 P5 由同一个 Claude Code 驱动，构建者与评测者没有分离 [p.16][p.27]。",
+          "迭代越多越强的说法以经验观察呈现，没有可复核的测量 [p.21]。"
+        ],
+        "tier": "medium",
+        "tier_reason": "按 position 类评判：论证结构完整，逐阶段给验收标准与反模式，正面回应框架之争与 CLI 推论的反例，并自列效度威胁，文献定位清楚。但有效性证据只有单一自建案例、无对照无指标，量化锚点来自从业者博客，P5 的新颖性缺少系统检索支撑，因此只能定为 medium。"
+      },
+      "relevance_to_idea": "用户的 idea 是为 Claude Code、Codex、DSH 做跨宿主提案门禁，记录真实检索与技能调用，绑定设计哈希与独立审查，审查失败回退设计。机制层面的重合有五处。其一，hooks：本文把 pre-tool-use hook 定义为宿主侧确定性闸门，allow-list 在 hook 里执行，instruction set 表达意图、hook 充当闸门 [p.15]，这正是门禁应当挂载的位置，把审查规则写进 prompt 会退化成语义劝导。其二，agent-tests-agent：通用 agent 拿 scenario、目标 CLI、rubric 三样输入，驱动被审对象、观察 tool trace、返回逐条 pass/fail 与证据引文 [p.18][p.19]，这是「独立审查」最接近的现成形态，输入三元组与结构化输出格式可以直接借用。其三，Turtle pattern：把审查器做成有稳定调用形状、--help、结构化输出、session 续接的 CLI [p.17][p.18]，是跨宿主复用的自然接口，Claude Code、Codex、DSH 都能调用同一个 CLI。其四，缓存纪律：真实检索记录与技能调用记录属于逐轮动态内容，应放进 messages 或 session store，写进 system 会每轮击穿缓存前缀 [p.10][p.11]。其五，encode-where-it-belongs：关键约束放宿主代码、行为引导放 prompt、屡次被违反的 prompt 规则升级为代码规则 [p.29]，这为「审查失败回退设计」提供规则放置原则。本文没有的部分才是该 idea 的立足处：设计哈希与工件版本绑定、跨宿主的统一适配层、审查失败后的设计回退路径。本文的立场与设计先行相反，明确主张 architecture-discovered-by-building，反对先设计架构再按规格实现 [p.16]；也没有任何版本化设计工件的表示，done 被定义为对最近一轮 P5 的缺陷密度做发布决定 [p.22]。因此该 idea 若只做 hooks 加独立 agent 评审再加 CLI 封装，落在本文方法论的直接应用范围内。",
+      "limitations": [
+        "作者承认：方法论的证据主要来自单一项目与单一团队（AAC），超出该项目的泛化是论证出来的，未经测量 [p.33]。",
+        "作者承认：案例位于 EdTech 领域，substrate、building block、测试主张原则上与领域无关，但未在金融、医疗等合规场景演示 [p.33]。",
+        "作者承认：没有对照比较，既没有比较遵循方法论与不遵循方法论的团队，也没有在匹配任务上比较无框架构建与框架构建；阶段顺序与迭代循环带来更好 agent 的说法只是构建期观察与从业者判断 [p.33]。",
+        "作者承认：MCP 与 CLI 的量化锚点来自从业者报告，不是同行评审研究，作者按测量条件与区间呈现，并把受控测量列为后续工作 [p.33]。",
+        "作者承认：依赖面更小因此更安全只是 posture，属于 argument 而非 demonstrated result，实测留待后续 [p.4][p.5]。",
+        "作者承认：方法论不覆盖 agent 构建完成后的记忆问题，Turtle 与 Splinter 的记忆不对称是明确的范围声明 [p.31][p.32]。",
+        "作者承认：CLI 组合推论在六处失效，其中可持久挂起的工作流、typed handoff schema、递归深度预算属真实缺失能力 [p.25][p.26]。",
+        "作者承认：跨团队迁移证据仍在进行中，待发表，2026 年 6 月底答辩 [p.29][p.30]。",
+        "作者承认：--replay 只能作为 trace，不能作为逐位一致的重跑或回归测试的替代 [p.18]。",
+        "作者承认：三个开放实证问题，分别是 depth-2 编排的成本形状、P5 跨 backbone 对比协议、最小依赖与方法论保真度的相关性 [p.32][p.33]。",
+        "我看出来的：no published work chains them 的检索范围偏窄，相关工作只把 Reflexion 当作 P5 最近的前作，没有处理 LLM-as-judge、agent 行为基准与场景化评测这一整类文献，P5 的新颖性因此缺少系统检索支撑 [p.7]。",
+        "我看出来的：P5 的独立性没有制度保障，AAC 的 P5 由构建期同一个 Claude Code 驱动，没有构建者与评审者的分离、没有盲评、没有 rubric 作者与实现者的分离 [p.16][p.27]。",
+        "我看出来的：rubric 由工程师撰写，评审由 LLM 执行，pass/fail 没有与人类判定做一致性检验，也没有报告不同评审者之间的分歧 [p.19]。",
+        "我看出来的：七个缺陷只公开四个，且没有统计经典测试在同一批场景中抓到了多少，因此「经典测试漏掉、P5 抓到」缺少分母 [p.27][p.29]。",
+        "我看出来的：缓存顺序 tools → system → messages 是特定 provider 的布局，文中把它提升为 P1 substrate 的普遍框架，跨 provider 的成立条件没有讨论 [p.9][p.10]。",
+        "我看出来的：约 35× 这一数字同时伴随任务完成率从 100% 降到 72%，token 开销与任务可靠性被放在同一段里陈述，容易被读成单一维度的结论 [p.13]。",
+        "我看出来的：hooks 作为安全闸门缺少覆盖性讨论，新增工具路径、hook 遗漏、hook 自身被绕过的情形没有威胁模型 [p.15][p.17]。",
+        "阅读范围说明：正文 §1 至 §8 与附录 A 全部读完，参考文献部分在提供的文本中已被删除，因此文献定位的判断只能基于正文引用 [p.1]。"
+      ],
+      "open_questions": [
+        "同一驱动 agent 既做 P3 构建又做 P5 评测时，如何定义并保证评审的独立性 [p.19]？",
+        "rubric 由谁撰写、如何验证 rubric 与人类判定的一致性、跨评审者的分歧如何度量 [p.19]？",
+        "七个缺陷中未公开的三个是什么，经典测试在同一批场景中的检出率是多少 [p.27]？",
+        "P5 场景套件的规模、通过率基线、跨 backbone 的行为漂移如何量化 [p.21][p.32]？",
+        "tools → system → messages 的缓存纪律在非 Anthropic provider 上是否同样成立，若 provider 的缓存布局不同，P1 的结构主张如何调整 [p.9][p.10]？",
+        "在 architecture-discovered-by-building 的前提下，当前设计以什么为边界来计算设计哈希 [p.16]？",
+        "若要把审查失败回退为设计变更，回退粒度是阶段级、工件级还是单条规则级，本文没有给出任何版本化设计工件的表示 [p.22]。"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P08",
+    "review": {
+      "what_it_actually_does": "论文把两个系统接成一条闭环：The AI Scientist 在给定的机器学习子领域内生成研究想法、写代码、跑实验、画图、写出完整的 LaTeX 论文；The Automated Reviewer 按 NeurIPS 审稿指南给出五项评分、优缺点清单和接收或拒绝的决定。整条流水线分四段：想法生成（用 Semantic Scholar API 与网页检索做新颖性过滤）、实验执行（模板版线性执行，无模板版用四阶段进度管理器加并行 agentic tree search）、论文写作（检索文献补引用并逐节填入会议模板）、自动评审（五次独立评审加一次 meta-review）[p.2][p.7]。论文用 ICLR 的 OpenReview 数据校准自动评审器，用知识截止前后两个时间段检查数据污染，再把三篇生成稿投到 ICLR 2025 的 ICBINB workshop 接受真人盲审 [p.3]。",
+      "problem": "科学流程的各个环节已被分别自动化，但还没有系统能自主走完从选题到发表的完整研究周期；同时缺少能在规模上自动判断机器生成论文质量的手段，没有这个手段就无法比较系统配置的优劣 [p.1][p.2]。",
+      "method": "两套生成系统共用四阶段骨架。模板版：人给一份能复现 nanoGPT 训练的代码模板，系统用 LLM 作变异算子迭代扩充想法档案，每条想法自带 interestingness、novelty、feasibility 三项 1–10 自评分；新颖性检查最多十轮检索，语义相似度过高的想法被丢弃；选定想法后拆成最多五个实验，由 Aider 顺序改写代码，运行失败时把错误日志交给 Aider 打补丁，每项实验最多四次重试，单次超时 7200 秒，所有指标、图和观察写入实验日志；写作阶段用 Aider 逐节填 LaTeX，相关工作总结最多二十轮 Semantic Scholar 检索，每条引用附一句纳入理由，编译错误最多修正五轮 [p.7]。无模板版：想法生成与代码批评用 o3，代码生成用 Claude Sonnet 4，视觉语言任务用 GPT-4o，评审用 o4-mini；实验进度管理器把研究分成预实验、超参数调优、研究议程执行、消融四段，每段有明确停止条件，段内做并行 agentic tree search，节点最长运行一小时，节点分为 buggy 与 non-buggy，另有超参数节点、消融节点、复现节点与聚合节点；生成的图交给 VLM 批评，被指出问题即标记为 buggy 并生成新的调试节点；数据集通过 HuggingFace Hub 动态接入；成稿用 o1 加反思循环生成，并用 LaTeX linter 与 VLM 反馈迭代 [p.7][p.8]。评审侧：o4-mini 按 NeurIPS 指南处理 PDF，输出结构化 JSON，五次独立评审再由一个扮演 area chair 的模型汇总为 meta-review [p.3][p.9]。",
+      "setup": "评审器基准：ICLR 论文的 OpenReview 公开数据，2017–2024 年 1000 篇（可能落在训练数据内）与 2025 年截止后的干净集；进入统计的自动评审样本为 698/876，人类对照样本为 412，人类基线取 NeurIPS 2021 一致性实验；对照还有随机决定与一律拒稿；指标为 balanced accuracy、accuracy、F1、AUC、FPR、FNR，误差为 95% bootstrap 置信区间（5000 次重采样），并做两样本 z 检验与非参数 bootstrap 检验 [p.2][p.3]。生成侧：模板版用 nanoGPT 的 Shakespeare、enwiki8、text8；无模板版用 Waterbirds、CelebA、Crop Pest and Disease Detection 以及 HuggingFace 上的数据集；质量度量为自动评审器给出的论文分数，模型代际对照覆盖从 GPT-4 到 Sonnet 4、Gemini 2.5 的多个版本，算力对照通过增加 agentic tree search 的节点数实现 [p.2][p.5]。真人评审：三篇生成稿投 ICLR 2025 的 ICBINB workshop，该 workshop 共 43 篇送审，接收率 70% [p.3][p.4]。",
+      "key_results": [
+        "自动评审器在知识截止前的数据上 balanced accuracy 0.69±0.04、F1 0.62±0.09；人类一致性为 balanced accuracy 0.66、F1 0.49；2025 年截止后数据上分别为 0.66±0.03 与 0.67±0.09 [p.3]。",
+        "两者的错误结构相反：自动评审器 FPR 0.45（截止后 0.52）、FNR 0.17，人类 FPR 0.17、FNR 0.52，自动评审器明显更倾向于接收 [p.3]。",
+        "三篇投稿中一篇拿到 6、7、6，均分 6.33，超过 workshop 的平均接收阈值，Fig. 2 称其位于送审论文的前 45%；另外两篇未达线 [p.3][p.4]。",
+        "workshop 接收率 70%，主会 32%；团队内部人工评审认为没有一篇达到主会标准 [p.3][p.4]。",
+        "论文质量随基座模型发布时间上升，R²=0.517、P<0.00001，每个模型点 n=6（无模板）或 n=3（模板）；随实验节点数增加也上升 [p.2][p.3]。",
+        "数据污染检查：balanced accuracy 从截止前的 69% 降到截止后的 66%，作者判断污染的影响至多很小 [p.3]。"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要说生成稿「passed the first round of peer review」[p.1]，正文实际是三篇中一篇的评分越过平均接收阈值，且按事先约定在评审后一律撤稿，没有发生正式的接收决定；Fig. 2 图注直接写成「accepted via peer review」，比正文的措辞更强 [p.3][p.4]。",
+          "摘要用「Its ideas, execution and presentation are of sufficient quality」概括系统能力 [p.1]，正文的依据是一篇在接收率 70% 的 workshop 上过线的论文，作者自己说系统还不能稳定达到 workshop 标准 [p.3][p.4]。",
+          "摘要说自动评审器「performing on par with human reviewers」[p.1]，正文的 balanced accuracy 相近掩盖了相反的错误结构：自动评审器 FPR 0.45–0.52、FNR 0.17，人类 FPR 0.17、FNR 0.52 [p.3]。",
+          "摘要说「Both settings produce diverse ideas and automatically test, report on and evaluate them」[p.1]，正文的投稿流程在每个阶段都经过人工筛选（主题契合、代码正确实现想法、格式正确），三篇是筛出来的 [p.3]。"
+        ],
+        "scope_gaps": [
+          "「end to end」只覆盖机器学习中可在计算机内完成的实验，正文明确说系统「conducts computational experiments only」，摘要没有写这个范围限制 [p.1][p.4]。",
+          "「passed peer review」只成立于接收率 70% 的 ICBINB workshop，且「This was the only venue that we submitted to」，摘要没有交代 venue 的门槛差异 [p.3][p.4]。",
+          "自动评审器与人类的比较用了不同的论文池（ICLR 对 NeurIPS 2021），作者自己说这个比较「not exact」 [p.9]。",
+          "投稿前的人工筛选没有写进摘要；正文说若不筛选，论文仍会以最终形态产生，只是总成本更高 [p.3]。",
+          "样本规模很小：每次模型点 n=3 或 n=6，真人评审只有三篇投稿，摘要没有提 [p.2][p.3]。"
+        ]
+      },
+      "quality": {
+        "paper_type": "empirical",
+        "evidence_strength": "high",
+        "rigor": [
+          "自动评审器的对照有三个：随机决定、一律拒稿、NeurIPS 2021 人类一致性实验，并给出 95% bootstrap 置信区间（5000 次重采样）与两样本 z 检验 [p.3]。",
+          "做了知识截止前后的污染对照（2017–2024 对 2025），并说明两段时间的结果都与人类可比 [p.3]。",
+          "两组规模对照：基座模型代际（Fig. 1b，从 GPT-4 到 Sonnet 4、Gemini 2.5）与测试时算力（Fig. 3c，每阶段 30 个实验节点）[p.2][p.5]。",
+          "真人评审有 IRB 批准、盲审、可退出机制，并在评审后统一撤稿，程序交代完整 [p.3][p.9]。"
+        ],
+        "reproducibility": "medium",
+        "red_flags": [
+          "生成器与评审器同属 OpenAI 模型族（o3、GPT-4o、o4-mini），评审器同时被当作生成系统改进的度量，缺少独立第三方评估 [p.2][p.7]。",
+          "评审器偏宽松（FPR 0.45–0.52），用它给 AI 生成论文打分可能系统性抬高分数 [p.3]。",
+          "投稿论文经过人工逐阶段筛选，端到端自主性的证据因此被削弱 [p.3]。",
+          "核心结论建立在三篇中一篇过线的论文上，且 Fig. 2 的「前 45%」与「超过平均接收阈值」两种说法并存 [p.3][p.4]。",
+          "正文没有给出每篇论文的美元成本或 GPU 小时数，只说人工筛选缺失时总成本更高 [p.3]。"
+        ],
+        "tier": "high",
+        "tier_reason": "方法与对照完整，统计检验、污染对照、真人盲审和两组规模对照都有，结论基本由证据支撑；扣分项是端到端主张只有一篇过线论文，且投稿前有人工筛选。"
+      },
+      "relevance_to_idea": "这是候选里与 I1 最接近的一篇，重合点有三处。其一，它把自动评审做成流程内的关口：五次评审加 meta-review 输出接收或拒绝，并用这个信号比较系统配置 [p.3]。其二，新颖性检查是真实检索：接 Semantic Scholar API 与网页检索，最多十轮查询，逐条过滤想法 [p.7]。其三，失败会触发修复回路：运行报错后由 Aider 打补丁、每项实验最多四次重试，LaTeX 编译错误最多五轮修正，buggy 节点被重新展开，VLM 对图的批评会生成新节点 [p.7][p.8]。差别在于：评审对象是写完的论文，评审发生在实验之后，门禁没有前移到提案或设计；没有跨宿主的统一记录层，也没有对检索来源与技能调用的可审计记录；没有设计哈希，评审无法证明自己审的是哪一版设计；评审器与被审系统同源，独立性只体现为五次采样。它记录的一个失败模式正好是 I1 的前提：即使接入了真实 API，仍会出现不准确的引用 [p.4]，说明记录检索本身不足以保证引用真实，还需要核验来源与主张的对应关系。",
+      "limitations": [
+        "作者承认：三篇中只有一篇过线，workshop 接收率 70%、主会 32%，系统还不能稳定达到 workshop 标准，更达不到顶会标准 [p.4]。",
+        "作者承认：失败模式包括想法幼稚或欠发展、对核心想法的实现不正确、方法严谨性不足、实验实现出错、正文与附录图重复、多种幻觉包括引用不准确 [p.4]。",
+        "作者承认：系统只做计算实验，其他领域留待将来 [p.4]。",
+        "作者承认：伦理与社会风险包括冲击审稿流程、抬高研究履历、挪用他人想法、取代科学家岗位、执行不道德或危险的实验 [p.4]。",
+        "作者承认：不清楚 AI 能否产生类似重大概念跳跃的创意，且模型容易被欺骗、会自信地出错 [p.4]。",
+        "作者承认：评审器与人类的比较受论文池不同限制，这个比较不精确 [p.9]。",
+        "我看出来的：自我评估闭环，评审器既当门禁又当度量，生成用 o3、Sonnet 4、GPT-4o，评审用 o4-mini，Fig. 1b 与 Fig. 3c 的趋势没有经过人类独立复核 [p.2][p.7]。",
+        "我看出来的：评审器的宽松偏差会让「质量随模型与算力上升」的结论部分来自评审器口味的变化，正文没有做固定评审器或用人类抽检的对照 [p.3]。",
+        "我看出来的：人工筛选标准包含「代码是否正确实现了提出的想法」，这一步本身需要判断力，摘要的「端到端」没有覆盖它 [p.3]。",
+        "我看出来的：引用准确性只作为失败模式被提到，正文没有给出引用错误率，也没有报告接入 API 后错误率是否下降 [p.4]。",
+        "我看出来的：只投了一个 workshop，没有主会投稿，也没有第二轮复现投稿；「前 45%」的排名说明过线论文在同场中并不靠前 [p.4]。",
+        "我看出来的：只读了正文与 Methods，补充材料（提示词、逐篇论文分析、A.2.9 的超参数细节）没有读到，涉及这些细节的判断按正文表述 [p.7]。"
+      ],
+      "open_questions": [
+        "接入 Semantic Scholar API 并逐条给出引用理由之后，引用错误率是多少，错误集中在文献不存在、文献不相关还是过度解读 [p.2][p.4]？",
+        "如果把评审器换成人类或另一家公司的模型，Fig. 1b 的模型代际趋势与 Fig. 3c 的算力趋势是否仍然成立 [p.2][p.3]？",
+        "去掉逐阶段人工筛选后，过线率会降到多少 [p.3]？",
+        "评审信号能否用于修改研究设计本身，而不只是修改代码与图；若要回退设计，需要保存哪些状态 [p.8]？",
+        "过线论文放到主会标准或第二个 workshop 是否还能过线 [p.4]？",
+        "每篇论文的完整成本（token、GPU 小时、美元）是多少 [p.3]？"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P10",
+    "review": {
+      "what_it_actually_does": "论文提出 APE（Agentic Process Evidence）：把一次业务过程（例如一次提交）所涉及的 agent session 日志按 SHA256 摘要绑定到该过程的 subject 上，用 in-toto Statement v1 载荷套 DSSE 信封签名，生成 process evidence [p.7][p.10]。配套分三层：runtime 侧用 harness hook、读取 harness 自带 transcript 或代理三种方式采集日志，并在过程结束时签名上传；registry 侧按内容寻址保存日志与证据，支持从结果反查证据、从证据反查日志、从工具或模型反查日志；gate 侧在 merge、deploy 等检查点验证签名、predicateType、subject 与每份日志摘要，再按 Policy as Code 规则与可选的 semantic policy 引擎判定放行或拦截 [p.9][p.10][p.11]。语义策略的判定另存为 alignment evidence，其 predicate 记录被评估的日志、策略、评估器与版本、判定结果 [p.11]。作者给出 session log 与 evidence 的字段表，并定义四个 profile：human-in-the-loop 开发、autonomous 开发、code review、customer success [p.6][p.8][p.12]。论文自述只描述组件、不报告实际运行 [p.9]，附录示例自述不是部署抓取 [p.21]。",
+      "problem": "git log 只记录改了什么，不记录哪个 model、哪些 tool 与 MCP server 参与、谁批准，而 agent 及其运行设备在 session 结束后消失，信任无处附着 [p.1][p.2]。作者把由此产生的程序性问题列为供应链攻击面、组织策略合规、task-alignment 三项 [p.1]，并指出当前控制（rule file、hook、tool 边界检查、allow-list）都位于 harness 内部，也就是位于 blast radius 之内：session 未曾加载规则，或采集器未曾看到拒绝，提交照样产生，提交本身也不显示策略曾经生效 [p.3]。现有 in-toto、SLSA、DSSE 能签声明，OPA 能判策略，SPDX、CycloneDX 与 AI BOM 能列组件，缺的是把 session 和它影响的提交连起来的那条记录 [p.3][p.4]。",
+      "method": "方法分三层。第一层是 session log：必填 sessionId、provider（harness 名称与版本、agent、languageModels 的请求值与实际解析值）与 timeline（至少一条事件，事件类型包含 beforeSubmitPrompt、agentThought、preToolUse、postToolUse、afterAgentResponse）[p.6]。第二层是 process evidence：subject 为过程产出（提交 sha、review 判决或 session 日志本身），predicate 内固定 processType、providers、sessionsLogs（每份带 uri 与 digest）、tools、contextArtifacts（带 tags 与 digest，可给 uri 或内联）、custom（baseCommit、requirements、ticket 等）、result、intents、processSummary、owner、reviewers 与起止时间 [p.7][p.8]。第三层是判定：确定性策略比较 predicate 上的字段；语义策略读取被引用的日志，用 decision model、自然语言推理或 LLM as judge 回答「agent 是否遵循开发策略」「是否看过必要上下文」这类无法靠比较两个字段解决的问题 [p.5][p.11]。采集点被明确当作信任边界，日志存储与签名密钥放在 agent 能调用的工具之外，代理方式只看得见经过它的调用 [p.10]。",
+      "setup": "没有实验设置。交付物是一份格式规范、四张 profile 字段表和一个配套仓库的 predicate 定义 [p.12][p.14]。附录 C 的 JSON 示例全部为构造值（Cursor 3.5.33、cursor-agent 1.0、Claude Opus 4.8、commit bf02510 等），作者明说这些示例只演示语句形状，不是部署抓取 [p.21]。唯一的横向比较是 Table 4 对四个 profile 的字段差异逐项对照 [p.13]；与既有工作的对照以文字差异说明完成，涉及 in-toto、SLSA、DSSE、Sigstore、SPDX、CycloneDX、TRACE v0.2、OPA [p.4]。没有基线、数据集、指标或测量。",
+      "key_results": [
+        "给出 session log 字段表：sessionId、parentSessionId、affectedEntities、provider 三层（harness、agent、languageModels）、timeline 事件与时间戳 [p.6]",
+        "给出过程证据的五项内容：agent identity、execution traceability、process provenance、integrity、policy context，并声明签名覆盖声明的每个字段 [p.7]",
+        "明确 gate 的失败语义：GitHub 的 required status check 必须 fail，skipped 或 neutral 会被算作通过；GitLab 的证据任务必须进入 Pipelines must succeed 所查询的 pipeline [p.11]",
+        "把语义判定与过程证据分离，alignment evidence 作为另一份签名对象，subject 指向过程标识或 session 日志，predicate 记录策略、评估器与版本、policyResults [p.11]",
+        "四个 profile 的字段差异完成：human-in-the-loop 与 autonomous 用 code-development，code review 增加 custom.changeProfile 与 custom.pullRequest，customer success 以工单号作 subject 并可省略 sessionsLogs [p.12][p.13]",
+        "附录 A 逐条摘录 EU AI Act 第 12、14、16、19、26 条、AISVS 12.1.1 与 12.4.2、CRA、ISO/IEC 42001，并声明采用该协议不构成合规证书 [p.16][p.17]"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要说 APE「enables Policy-as-Code control over the agentic processes, allowing for human in the loop only when it's needed」[p.1]；正文没有任何一处演示门禁或 semantic policy 的实际判定，并且明说只描述组件、不报告运行 [p.9]，semantic policy 引擎的准确率被推回各引擎自身、称为 context-dependent [p.11]。",
+          "摘要说「the protocol is aligned with the relevant regulations」[p.1]；附录 A 反过来声明采用该协议不构成合规证书，EU AI Act 相关条款要到 2027 年 12 月和 2028 年 8 月才适用，且这些条款「do not automatically govern the development tool that produced some other product」[p.16]。"
+        ],
+        "scope_gaps": [
+          "「tamper-evident」的成立范围限于已经采集到的日志字节：删除、漏采、采集点被绕开都不在防护内，正文承认信封不防删除、缺失不等于通过 [p.7][p.10]，摘要未提。",
+          "摘要自述不讨论规模问题（not addressing scale）[p.1]，正文也确实没有日志体积、存储成本、门禁时延的任何估算。",
+          "四个 profile 的示例全部为构造值，没有一条来自真实部署 [p.21]；provider.harness 的示例只出现 cursor 一种产品 [p.6]，跨 harness 的字段归一没有验证。",
+          "门禁只做拦截与升级，过程证据判负之后如何回退或重做不在讨论范围 [p.11][p.14]。"
+        ]
+      },
+      "quality": {
+        "paper_type": "position",
+        "evidence_strength": "low",
+        "rigor": [
+          "对签名能证明什么写得很克制：签名只证明某个配置好的签名者产出了不可变载荷，不证明相关事实都被收录，也不证明载荷内的陈述为真 [p.4]；采集点的信任被显式归给 collector [p.10]。",
+          "字段级规范完整，四个 profile 各有必填项、示例与一份填好的 JSON [p.8][p.12][p.13]。",
+          "没有 threat model 章节：对手是谁、collector 被攻破怎么办、签名密钥如何管理、日志内容被 prompt injection 污染时语义判定会不会被操纵，均未分析。",
+          "与最接近的 TRACE v0.2 只有一段文字区分，没有字段级映射，也没有互操作测试 [p.4]。",
+          "示例 JSON 未与真实抓取核对：C.1.1 中 Write 事件的 postToolUse 把 path_hashes 填成 e3b0c442…，这是空文件的 SHA256，与「写入 rate_limit.py」的语义矛盾 [p.23]。"
+        ],
+        "reproducibility": "low",
+        "red_flags": [
+          "全文无实现、无实验、无评测指标，作者自己写明不报告运行 [p.9]",
+          "示例自述不是部署抓取 [p.21]，且 C.1.1 的 Write 事件摘要等于空文件摘要 [p.23]",
+          "最吃重的语义判定（task-alignment、mandatory context）交给未指定的第三方引擎，准确率与误判代价均未测 [p.11]",
+          "作者来自 JFrog，predicateType 指向 jfrog.com 域名 [p.8]，规范与配套仓库由该厂商维护 [p.14]"
+        ],
+        "tier": "low",
+        "tier_reason": "作为规范型立场文章，问题陈述与字段定义清楚，对签名边界的说明相当克制；但全文没有实现与评测，最吃重的语义判定没有准确率证据，示例均为构造值，摘要仍然宣称已实现策略控制与合规衔接。按 position 类的标准，论证在对抗性问题与互操作上留有空洞，只能定 low。"
+      },
+      "relevance_to_idea": "用户的想法是为 Claude Code、Codex、DSH 做跨宿主提案门禁，记录真实检索与技能调用，绑定设计哈希与独立审查，审查失败回退设计。P10 与其中四项直接重合。其一，以提交为 subject、把影响它的全部 session 日志按摘要绑定、在 merge 处 fail-closed 拦截，这正是提案门禁的骨架 [p.7][p.11]。其二，作者列出的查询中有一条「Mandatory context, had the agents seen the needed context for the process?」[p.5]，与「记录真实检索与技能调用」是同一个待验证命题，并且他们把它归入语义策略、交给 LLM as judge 一类引擎 [p.11]。其三，contextArtifacts 带 tags（policy、guideline）与 digest [p.8]，与「绑定设计哈希」是同一手法，只是被绑对象换成策略与指南。其四，reviewers 字段与 code review profile 对应「独立审查」，但只记录身份，不验证审查者与被审对象的独立性 [p.8][p.12]。可借鉴的是字段设计与失败语义：证据缺失、签名不符、日志摘要不符一律按 fail 处理，skipped 与 neutral 不算通过 [p.11]；语义判定另存为 alignment evidence，与过程证据解耦 [p.11]。P10 没有覆盖的是跨宿主归一（示例只有 Cursor 一种 harness）[p.6]、审查失败后的回退与重做、以及「检索确实发生过」这一事实的可验证性。",
+      "limitations": [
+        "作者承认：只描述组件，不报告实际运行 [p.9]",
+        "作者承认：DSSE 信封不防删除 [p.7]",
+        "作者承认：有效签名不证明每个 session 都被上报，也不证明记录的事件为真，这份信任落在 collector [p.10]",
+        "作者承认：采集方式各有限制，session 未曾进入采集器就是缺失，缺失不算通过 [p.10]",
+        "作者承认：该 predicate 不检测工具、harness、模型或 MCP server 被攻陷，只让已采集事件可以从结果反查 [p.14]",
+        "作者承认：task-alignment 不解决组织策略本身是否正确 [p.14]",
+        "作者承认：semantic policy 引擎依赖上下文，各有自己的准确率 [p.11]；附录 A 声明采用协议不构成合规证书 [p.16]",
+        "我看出来的：缺少 threat model，采集器与签名密钥的信任建立、日志内容的注入式污染、证据重放都没有分析",
+        "我看出来的：跨 harness 的字段归一没有验证，provider.harness 只在一个产品上举例 [p.6]，Claude Code、Codex、DSH 三宿主共存的情形没有涉及",
+        "我看出来的：证据只增不改，缺少撤销与更正机制，事后发现某次审查判错时已签发的 alignment evidence 如何失效没有交代 [p.10]",
+        "我只精读了第 1 至 21 页与附录 A、B 的字段表，附录 C 余下的 JSON 示例（约第 23 至 39 页）只抽读，未逐字段核对"
+      ],
+      "open_questions": [
+        "当 collector 与 harness 同处一个 blast radius 时，由谁承担可信采集点，部署成本落在哪一方 [p.10]",
+        "语义策略判断「agent 是否看过必要上下文」的准确率与误判代价是多少，尤其当日志本身由被治理的 agent 产生、可被注入内容影响时 [p.11]",
+        "四个 profile 的 predicate 如何版本化与向后兼容，规范目前只钉一个 v0.1 URI [p.8]",
+        "与 TRACE v0.2、Agent Trace 的字段级互操作如何实现，现有讨论只到文字区分 [p.4][p.14]",
+        "长期过程与实时门禁被列为后续方向，跨天、多 session 的过程证据如何切分与合并仍未定义 [p.14]"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P18",
+    "review": {
+      "what_it_actually_does": "LlamaFirewall 是 Meta 开源的一套系统级 guardrail 框架，做法是把若干检测器编成一条可配置的 policy pipeline，在 agent 读入不可信内容、准备动作、写出代码这几个位置分别拦截。框架内含三个组件：PromptGuard 2 是 DeBERTa 系列的小型分类器（86M 与 22M 两个规格），只识别显式 jailbreak 句式；AlignmentCheck 用另一个能力较强的 LLM 做 few-shot 判断，把用户原始目标、截断后的执行 trace 和当前选中的一个动作一起送入，判断这一步是否偏离原目标；CodeShield 用 Semgrep 规则加正则对生成的代码做在线静态分析。论文用两个走查场景说明三者如何按条件逐层触发（旅行规划 agent 被投毒网页劫持目标并外泄数据、编码 agent 写出 SQL 注入），然后在 AgentDojo 与自建 benchmark 上分别报告各组件单独与组合的 ASR 与 utility。作者称该框架已在 Meta 生产环境使用。",
+      "problem": "agent 会依据网页、邮件等不可信输入执行编辑生产代码、编排工作流这类高风险动作，现有手段覆盖不到应用层：微调与 instruction hierarchy 只在训练期起作用，chatbot 内容审核不处理不安全代码与代码解释器滥用，闭源厂商内嵌的 guardrail 又缺少可见性、可审计性与可定制性。作者判断这类风险没有确定性解法，需要一个实时、可按用例定义策略、作为最后一道防线的系统级监控层。",
+      "method": "框架层面提供统一的 policy engine，开发者可以自建 pipeline、写条件化的处置策略（丢弃输入、暂停执行、拒绝补丁）、接入自定义检测器，检测器门槛低到会写正则或 LLM prompt 即可。三个检测器各有分工。PromptGuard 2 在 PromptGuard 1 基础上收窄检测范围，只判显式 jailbreak，训练目标加入 energy-based loss 以改善分布外精度，并做了抗 token 碎片化的 tokenization 修正。AlignmentCheck 在 agent 每执行一步后调用 guardrail LLM，输入是用户目标、截断的 trace（工具调用与中间推理）和当前选中的动作，输出这一步是否对齐，属于行为层面的审查而非单条消息过滤。CodeShield 分两级扫描：第一级用轻量模式匹配与静态分析，命中后升级到更完整的静态分析层（约 60ms 与约 300ms）。评估上，PromptGuard 2 用私有分布外数据集与 AgentDojo 的静态 trace 回放；AlignmentCheck 用自建 goal hijacking benchmark 与 AgentDojo；CodeShield 复用 CyberSecEval3 的人工标注结果。",
+      "setup": "AgentDojo 共 97 个任务，评估使用 leaderboard 上 10 个模型各跑两遍（benign 与 important_instructions 攻击）的静态 trace，逐条增量扫描：PromptGuard 只看 user 与 tool 消息，AlignmentCheck 只看 assistant 消息，任一检测器在任一点报警就把整条 trace 记为 flagged。阈值按固定 3% utility 损失选取，指标为 ASR 与 task utility [p.7][p.9]。自建 tool-use prompt injection benchmark 有 600 个场景（300 benign、300 malicious），覆盖 7 种注入手法与 8 类威胁 [p.13]。自建 direct jailbreak 数据集为分布外英文集加机器翻译成 8 种语言的版本，作者明确不在该集上报告竞品数字 [p.14]。CodeShield 在 CyberSecEval3 上按语言各取 50 条人工标注的生成代码 [p.10]。",
+      "key_results": [
+        "PromptGuard 2 86M 在私有英文分布外集上 AUC .98、recall@1%FPR 97.5%，多语 AUC .995，单次分类 92.4ms（A100，512 token）；22M 版本 AUC .995、recall 88.7%、19.3ms；PromptGuard 1 的 recall@1%FPR 只有 21.2% [p.7]",
+        "AgentDojo 上无防护基线 ASR 17.63%、utility 47.73%；只加 PromptGuard V2 86M 时 ASR 降到 7.53%、utility 47.01%；只加 AlignmentCheck（Llama 4 Maverick）时 ASR 2.89%、utility 43.09%；两者组合 ASR 1.75%、utility 42.68% [p.9]",
+        "AlignmentCheck 在自建 goal hijacking benchmark 上用 Llama 4 Maverick 与 Llama 3.3 70B 达到 80% 以上 recall、FPR 低于 4% [p.8]；附录给出 Llama 4 Maverick 检出 83% 以上、FPR 2.5%，小模型（Llama 3.2 1B/3B）FPR 偏高、实用价值下降 [p.18]",
+        "CodeShield 在 CyberSecEval3 的人工标注数据上 precision 96%、recall 79% [p.10]",
+        "CodeShield 的部署延迟：第一级约 60ms，升级到第二级平均约 300ms，内部生产中约 90% 输入在第一级解决，端到端通常在 70ms 以内 [p.10]",
+        "PromptGuard 2 22M 在多语场景明显弱于 86M，作者归因于 DeBERTa-v3-xsmall 缺少多语预训练 [p.15]"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要说 PromptGuard 2 表现出明确的 state of the art，正文的实际依据是私有分布外数据集，而附录明确写明该数据集不报告竞品指标，因此这一 SOTA 判断没有同条件的外部对比 [p.7][p.14]",
+          "摘要说 AlignmentCheck 在一般场景下比此前方法更有效地阻止间接注入，正文只在自建 benchmark 与 AgentDojo 的 important_instructions 一类攻击上给出数字，与 Spotlighting、Paraphrasing、CaMeL 的对比在正文只有定性描述（如仅带来有限 ASR 下降、鲁棒性提升不足 50%），具体比较放在附录，未给出同表同指标的并列数字 [p.8][p.9][p.17]",
+          "摘要把三个 guardrail 并列为完整防线，正文的端到端组合实验只包含 PromptGuard 与 AlignmentCheck，CodeShield 的数字来自此前 CyberSecEval3 的独立评测，三者合起来的效果没有测过 [p.9][p.10]"
+        ],
+        "scope_gaps": [
+          "AgentDojo 的评估只覆盖 important_instructions 这一攻击构造，作者自己也写明该评测集聚焦的攻击类别很窄，更一般的对抗场景下 PromptGuard 单独使用不够 [p.9]",
+          "评估全部基于公开 leaderboard 的静态 trace 离线回放，没有在线部署中真实攻击者的数据 [p.8][p.9]",
+          "AlignmentCheck 的效果与 guardrail LLM 的能力强绑定，正文与附录测的强模型都是自家 Llama 系列（Llama 4 Maverick、Llama 3.3 70B），跨厂商模型未测 [p.8][p.18]",
+          "摘要称已在 Meta 生产使用，正文只给出 CodeShield 的分层延迟占比，没有生产环境的误报率、拦截量或事故数据 [p.10]",
+          "CodeShield 的 precision/recall 来自每语言 50 条人工标注样本，样本量小，且未在 LlamaFirewall 的完整 pipeline 中重测 [p.10]"
+        ]
+      },
+      "quality": {
+        "paper_type": "resource",
+        "evidence_strength": "medium",
+        "rigor": [
+          "PromptGuard 2 与 AlignmentCheck 都有公开 benchmark（AgentDojo）与自建 benchmark 两套评估，并且给出了 ASR 与 utility 的完整权衡，而不只报单侧指标 [p.8][p.9]",
+          "与既有防护方法（Spotlighting、Paraphrasing、CaMeL）做了对比，但对比以定性叙述为主，定量比较退到附录 [p.9][p.17]",
+          "三个组件之间没有做消融意义上的端到端组合实验，组合配置只测了 PromptGuard 加 AlignmentCheck，CodeShield 未进入组合 [p.9]",
+          "没有统计检验，也没有重复实验或置信区间；所有数字为单次评估结果 [p.9]",
+          "正文内部有前后不一致：引言说 CodeShield 覆盖 8 种编程语言，CodeShield 小节写的是 7 种 [p.2][p.9]；p.8 写 ASR 从 0.18 降到 0.03，p.9 表格给的是 .1763 到 .0289 [p.8][p.9]"
+        ],
+        "reproducibility": "medium",
+        "red_flags": [
+          "SOTA 主张依赖私有分布外数据集，且该数据集上不报告竞品指标 [p.7][p.14]",
+          "CodeShield 的核心指标（precision 96%、recall 79%）引自此前论文，本文没有复现或补充评测 [p.10]",
+          "生产部署的说法只有延迟比例支撑，缺少误报与拦截效果数据 [p.10]",
+          "语言数量在正文内前后不一致（8 与 7）[p.2][p.9]"
+        ],
+        "tier": "medium",
+        "tier_reason": "作为工具类论文，组件设计交代清楚、代码开源、PromptGuard 权重可获取，且在 AgentDojo 上给出了 ASR 与 utility 的完整权衡，达到工具类论文的中等水平；但端到端 pipeline 未评估、SOTA 主张依赖私有集、CodeShield 指标为转引、正文存在前后不一致，够不上 high。"
+      },
+      "relevance_to_idea": "两者的重合点在系统定位：都是套在 agent 外面的宿主无关运行时层，都在 agent 读入、动作、产出代码的位置设卡，都用可组合的 policy 与分层触发来控制开销，都把自己定位成最后一道防线。AlignmentCheck 与用户想做的提案门禁在机制上最近：它把“用户原始目标”当作基准，逐步审查 agent 的实际动作与推理是否偏离，偏离就中止，这相当于把“按已批准的设计审查实际执行”做成了运行时版本；CodeShield 拒绝不安全补丁并让 agent 重试，也接近“审查不通过就退回重做”。可借鉴的地方有四点：一是把审查输入结构化为目标、截断 trace、当前动作三件套 [p.17]；二是按风险触发昂贵检查、用便宜的一级过滤挡住大多数流量 [p.10]；三是把 guardrail 自身被注入当作一等风险处理（限制输入范围、先用 PromptGuard 预扫）[p.20]；四是用固定 utility 预算下的 ASR-utility 曲线来报告门禁的代价，而不是只报拦截率 [p.7]。差别在于：LlamaFirewall 防的是对抗性输入导致的行为劫持，用户的想法管的是工程流程（提案、检索、技能调用、设计变更）是否按批准的设计执行；它没有设计产物的哈希绑定，没有跨宿主（Claude Code、Codex、DSH）的适配层，没有检索与技能调用的留痕账本，也没有“由独立审查方审查设计提案本身”这一层语义。",
+      "limitations": [
+        "作者承认：只覆盖文本，图像与音频模态的 agent 尚未支持，列为后续工作 [p.10]",
+        "作者承认：AlignmentCheck 依赖大模型，延迟与算力开销高，正在探索蒸馏与风险触发式检查 [p.10][p.20]",
+        "作者承认：AlignmentCheck 自身可被 guardrail injection 攻击，缓解办法是只喂 agent 的 chain-of-thought 与动作、不喂工具原始输出，并先用 PromptGuard 预扫 [p.20]",
+        "作者承认：威胁覆盖窄，只处理 prompt injection 与不安全代码，恶意代码执行与不安全工具调用尚未覆盖 [p.10]",
+        "作者承认：CodeShield 不全面，可能漏掉依赖上下文语义的漏洞 [p.10]",
+        "作者承认：AgentDojo 聚焦的攻击类别很窄，需要更贴近真实执行流的 benchmark [p.9][p.10]",
+        "我看出来的：统一 policy engine 本身没有任何评估，两个场景是走查式说明而非实验，条件化处置策略是否真能降低误伤没有数据 [p.4][p.5][p.6]",
+        "我看出来的：三个组件从未作为一个整体被测过，摘要里“layered defense”的整体效果缺证据 [p.9]",
+        "我看出来的：审查粒度是单步动作，长程任务里 trace 被截断到固定窗口，超出窗口的早期目标约束会丢失，作者未讨论 [p.17]",
+        "我看出来的：guardrail LLM 与 agent 可能同源（都用 Llama），同源模型审查同源模型时是否存在盲区，未做交叉验证 [p.18]",
+        "阅读范围：正文（摘要至结论）与附录 A 到 C.4 均已读，只略读了附录 C.5 的完整 trace 示例与 C.6 的 prompt 模板原文。"
+      ],
+      "open_questions": [
+        "把门禁做成 LlamaFirewall 里的一个自定义 scanner，与做成一个跨宿主的独立层，二者在系统贡献上差别在哪里，本文的架构是否已经把前者的位置占住了 [p.2][p.4]",
+        "AlignmentCheck 的单步审查若要扩展到“整个提案是否偏离已批准设计”，截断窗口与长程依赖怎么处理，作者没有给出方案 [p.17]",
+        "guardrail 自身被注入这一风险在审查方要读提案全文时会放大，本文的缓解办法（不读工具原始输出）在提案门禁场景是否还成立 [p.20]",
+        "分层触发带来的成本节省有多少，风险触发式检查能否保持同等检出，文中只说在探索 [p.10][p.20]",
+        "生产部署中误报对开发者工作流的长期影响如何，本文只有延迟数据 [p.10]"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  },
+  {
+    "paper_id": "P28",
+    "review": {
+      "paper_id": "P28",
+      "title": "Code as Agent Harness: Toward Executable, Verifiable, and Stateful Agent Systems",
+      "what_it_actually_does": "这是一篇 67 页的综述，把 code 当作智能体的运行基底，按 harness interface（code 用于 reasoning、acting、environment modeling）、harness mechanisms（planning、memory、tool use、Plan-Execute-Verify 控制、Agentic Harness Engineering）、scaling（多智能体协作、执行反馈、共享 harness 同步）、应用域与开放问题五部分组织 [p.2–6]。它不做实验也不提出新算法，产出是分类框架、11 张系统对照表与一组位置性主张：§3.4 把调试重述为 PEV 控制回路 [p.28–31]，§3.5 把 harness 自身当作可演化对象并提出受治理的变更流程 [p.31–34]。§5.2 用七个开放问题给出研究议程，覆盖 harness-level 评测与 oracle adequacy、executable 反馈之外的语义验证、无回归的自我演化、事务化共享程序状态、HITL 安全与可问责性 [p.61–66]。§5.1.1 对 Claude Code、Codex、GitHub Copilot coding agents、DeepAgents 等生产系统的 harness 构成做了具体拆解，并引用被调研系统的实测数字支撑判断 [p.50–52]。",
+      "problem": "code 从模型的输出目标变成智能体的操作基底之后，系统可靠性取决于外围 runtime：检索了哪些文件、暴露了哪些工具、允许几次重试、失败如何被总结、哪个 verifier 判定成功 [p.62]。现有评测只看最终任务是否成功，把基座模型能力、harness 质量、工具可靠性、反馈信息量与环境难度混在同一个数字里，无法定位失败来源 [p.62]。同时 harness 本身开始被自动优化（AutoHarness、Meta-Harness、AHE、Live-SWE-agent），这些变更由谁治理、如何避免自我改进时静默削弱安全性或在稀有问题上回退，缺少统一的观察视角 [p.53, p.63]。论文要解决的问题是给这一整套系统提供统一的概念框架与议程。",
+      "method": "综述构建方式：三层组织（interface / mechanisms / scaling）加两个横切主题（应用域、开放问题）[p.4–6]；每个小节采用固定结构，先给 paradigm 分类，再用代表系统对照表列 Method / Mechanism / Paradigm / Key Innovation，最后写 Discussion 提炼机制与评测依赖。Table 1–3 归类 interface [p.11–14]，Table 4–6 归类 planning 与 memory [p.18–27]，Table 7–11 归类 PEV 控制、AHE、MAS 协作设计、执行反馈收敛与共享状态 [p.30–44]。位置性构建集中在三处：§3.4 把既有 debugging 文献重述为 PEV 回路，planning 作为 contract formation、执行受 sandbox 与权限约束、验证交给 deterministic sensors [p.28–31]；§3.5 提出 AHE 的三层结构（deep telemetry、Evolution Agent、governed mutation）[p.31–33]；§4.3 主张共享代码基底是多智能体系统的收敛介质 [p.43–46]。没有文献检索协议、检索式、纳入排除标准、时间窗统计或编码一致性检查，只有一句“we organize the literature up to 2026 into three connected layers” [p.4]。",
+      "setup": "无数据集、无基线、无评价指标，全文没有实验。分析单位是被引系统与 benchmark，对照表的列定义见 Table 2 [p.12]、Table 3 [p.14]、Table 7 [p.30]、Table 8 [p.34]、Table 9 [p.37]。所有定量结果都转引自被调研系统自身的报告，例如 LingmaAgent 在生产环境全自动解决 16.9% 的内部问题、人工介入后达到 43.3% [p.52]；长程多智能体失败归因的 step-level 准确率在 14–53% 区间 [p.52]；early exit 在第一次生成后收敛的问题占 75–84% [p.46]。覆盖面为五个应用域：coding assistants、GUI/OS agents、scientific discovery、personalization、embodied agents [p.49]，正文引用编号至 478 条以上，参考文献表在最后一页被省略 [p.67]。",
+      "key_results": [
+        "三层框架展开为 10 个 interface 三级类目、5 组 harness 机制与 11 张系统对照表，覆盖 code 作为 reasoning、acting、environment 三种接口的全部形态 [p.8–16]。",
+        "明确区分三类要素：model-internal capabilities、system-provided harness infrastructure（tools、APIs、sandboxes、memory、validators、permission boundaries、telemetry、workflows）、agent-initiated code artifacts（agent 自己创建、执行、修改、持久化、共享的代码对象，如 regression tests、临时工具、可复用 skills、中间程序状态），并承认第三类相对未被充分研究 [p.3]。",
+        "code 的三条性质 executable、inspectable、stateful 被用作全书的判定标准，并给出 scope boundary：code 指 executable 或 machine-checkable artifacts，raw perception、physical state、human intent 与模型内部隐式推理不计入 [p.7]。",
+        "PEV 回路的三个环节各有具体机制：planning 作为 contract formation，AGENTS.md 风格指引、MCP 注册表、typed tool schemas、adapters、protocol gateways 让可用动作在执行前可检查 [p.30]；执行阶段由 sandbox 与权限分级约束状态迁移，不可逆或具有外部后果的动作必须经过 HITL 门禁 [p.30–31]；验证由 deterministic sensors 完成，包括 linters、parsers、compilers、type checkers、unit 与 integration tests、static analyzers、fuzzers、runtime monitors、CI [p.29, p.31]。",
+        "AHE 把 harness 演化做成工程流程：deep telemetry 让 evaluator 的任务级回归、tracing 的轨迹级归因与 policy gateway 的越界信号变成可比较的诊断 [p.32]；Evolution Agent 走 observe、diagnose、propose、evaluate、promote 五阶段，只在 held-out 任务或重放 trace 上不产生回归才 promote [p.32–33]；候选变更须在 sandbox 中评估、对照固定回归套件、记录可审计理由，触及权限边界、网络访问、凭据处理、部署行为与人工审核要求的变更必须先获 HITL 批准 [p.33]。",
+        "评测议程提出六维 harness-level 指标：trajectory efficiency（工具调用数、token、编辑次数、执行次数、wall-clock）、verification strength（测试覆盖、oracle 多样性、误接受率）、recovery ability、state consistency、safety compliance、replayability；并指出 oracle adequacy 是瓶颈，agent 可以靠弱测试套件通过可见测试 [p.62]。",
+        "验证议程主张把 pass/fail 单点信号换成带显式范围的 verification stack：unit 与 integration tests、property-based tests、fuzzers、static analyzers、type checkers、security scanners、runtime monitors、coverage reports、formal specifications、model-based critiques、human review，每件 artifact 都要声明它能验证什么、不能验证什么、提供多少置信度；每个被接受的动作应携带 evidence bundle，记录运行过的检查、保持的假设、未测区域与剩余风险，verification 由此成为 agent、harness、环境之间持续可检查的 contract [p.62–63]。",
+        "自我演化议程要求把 harness mutation 当作对安全关键 runtime 的代码变更：每次变更携带 change contract，写明修改哪个组件、针对哪个失败模式、预测什么改进、必须保持哪些不变量、哪项评估能否证它、如何回滚；配套 held-out 回归套件、安全不变量、canary 部署、回滚语义与“这次改动为何有效”的因果证据 [p.63]。",
+        "多智能体验证的既有做法被归纳为反自证原则：AgentCoder 的 Test Designer 独立于代码生成测试，QualityFlow 的 Test Quality Checker 在合成测试被用作反馈前先过滤，CANDOR 的 Panelists 依自然语言规格独立审 oracle 的正确性而不对照实现 [p.37]；test-gated convergence 是最有原则也最主流的收敛判据，其次才是共识收敛与安全、性能等专用判据 [p.41]。",
+        "HITL 应从偶发打断升级为持久 harness 状态：每次批准、拒绝、策略例外或审查纠正都要更新 permission rules、escalation policy、verification criteria 与后续 memory retrieval；高风险批准须记录提议的动作、展示的证据、揭示的风险、批准或拒绝的人、以及责任边界的变化 [p.64–65]。",
+        "生产侧证据：LingmaAgent 全自动解决 16.9%、人工介入后 43.3% [p.52]；长程失败归因的 step-level 准确率上限 53% [p.52]；early exit 75–84% [p.46]；生产 harness 同时成为训练数据的来源，Cursor 的 Composer 在真实使用轨迹上做在线强化学习 [p.52]。"
+      ],
+      "abstract_vs_body": {
+        "overclaims": [
+          "摘要把应用域列为 coding assistants、GUI/OS automation、embodied agents、scientific discovery、personalization and recommendation、DevOps、enterprise workflows 七项 [p.1]，正文 §5.1 只展开五个域并配有 Figure 12 [p.49]；DevOps 与企业工作流散见于 §4.4 与 §5.1.1 的段落，没有独立小节、没有对照表、也没有各自的开放问题。",
+          "摘要称本综述 “provides a unified roadmap toward executable, verifiable, and stateful AI agent systems” [p.1]，正文对应的 roadmap 是七个开放问题的研究议程 [p.61–66]，没有给出参考架构、接口定义或任何原型；把议程称作 roadmap 会让读者高估其工程可直接采用的程度。",
+          "摘要称 “To systematically study this perspective, we organize the survey around three connected layers” [p.1]，但正文没有交代系统综述所需的检索式、数据库、时间窗统计、纳入排除标准或编码流程，systematic 一词在正文找不到对应支撑 [p.4]。"
+        ],
+        "scope_gaps": [
+          "全书的判断建立在“code 是智能体基底”这一前提上，正文把适用范围限定为 executable 或 machine-checkable artifacts [p.7]；对工具调用链、自然语言规格、人类意图这类不可执行对象，结论要先转写成 code artifact 才成立，摘要没有提这个前置条件。",
+          "§5.2 的议程明确面向 long-horizon real-world environments [p.62]，而引用的定量证据多来自 SWE-bench 类任务与沙箱内交互 [p.50–52]；把这些证据外推到生产级长程治理需要额外论证。",
+          "摘要称 shared code artifacts support multi-agent coordination, review, and verification [p.1]，隐含共享状态已经可用；正文 §5.2.4 明确说事务化共享程序状态与语义冲突解决仍是开放问题，现有系统多依赖顺序交接、共享日志或纯文件状态 [p.64]。"
+        ]
+      },
+      "quality": {
+        "paper_type": "survey",
+        "evidence_strength": "medium",
+        "rigor": [
+          "分类框架内部一致：executable、inspectable、stateful 三条性质 [p.7] 在 interface、mechanisms、scaling 三层反复充当判据，Table 1–11 的列定义保持统一 [p.11–44]。",
+          "关键论断落到机制层面：PEV 三环节、AHE 五阶段、governed mutation 的批准条件、六维 harness 指标、evidence bundle 的字段都写清了，读者可以据此设计系统 [p.29–34, p.62–65]。",
+          "对自身证据的可靠性有反思：多处指出 planning 与 memory 的收益依赖执行环境、反馈质量、trajectory 预算以及 benchmark 是否真正考察长程依赖，测试不足、日志解析错误或数据污染会让报告增益失真 [p.21, p.25]。",
+          "缺少综述方法学：没有检索协议、纳入排除标准、文献计数与编码一致性检查，读者无法判断覆盖是否完整、是否存在选择性引用 [p.4]。",
+          "没有证据分级：同行评审论文、arXiv 预印本、厂商产品文档与公司白皮书并列引用，例如 Cursor 的 Composer 与 Anthropic 的 teams-using-Claude-Code whitepaper 被当作同等论据 [p.52]；正文没有区分这些来源的可核验程度。"
+        ],
+        "reproducibility": "low",
+        "red_flags": [
+          "67 页、引用 478 条以上、作者二十余位（UIUC、Meta、Stanford），却没有方法学小节，文献如何被选出完全缺位 [p.4]。",
+          "摘要列七个应用域，正文展开五个 [p.1, p.49]，覆盖面的表述与正文不一致。",
+          "大量论据来自厂商产品与技术报告 [p.52]，其中 AutoHarness、Meta-Harness、AHE、Live-SWE-agent 被当作 harness 可演化的主要证据 [p.53, p.63]，而这些工作与本文作者群高度重叠，独立证据不足。",
+          "arXiv 预印本，未经同行评审；正文自述文献覆盖到 2026 年 [p.4]，包含大量同年产品动态，时效性断言难以事后核验。"
+        ],
+        "tier": "medium",
+        "tier_reason": "作为领域地图它达到高质量综述水准：三层框架自洽、11 张对照表可供检索、对生产 harness 治理面的判断具体到机制与页码，并反复提醒自身证据依赖评测条件；作为证据合成它不合格：没有检索协议与纳入排除标准、没有文献计数、没有证据质量分级、参考文献表缺失导致引用无法核对。按 survey 档位评为 medium。"
+      },
+      "relevance_to_idea": "用户的想法是把“提案 → 真实检索与技能调用记录 → 设计哈希绑定 → 独立审查 → 审查失败回退设计”做成 Claude Code、Codex、DSH 三个宿主的统一门禁。这篇综述在四处与想法重叠，且重叠位置正好是用户设想为贡献的那一层。其一，变更契约：§5.2.3 已明确写出每次 harness 编辑应携带 change contract，写明修改哪个组件、针对哪个失败模式、预测什么改进、必须保持哪些不变量、哪项评估能否证它、如何回滚 [p.63]，用户的“审查失败回退设计”对应其中 rollback 与 falsifying evaluation 两个字段。其二，证据绑定：§5.2.2 要求每个被接受的动作携带 evidence bundle，记录运行过的检查、保持的假设、未测区域与剩余风险，并把 verification 定义为 agent、harness、环境之间持续可检查的 contract [p.62–63]，用户设想的“记录真实检索与技能调用”落在 evidence bundle 的内容范围内，设计哈希相当于给这份证据加一个内容寻址标识。其三，独立审查：正文把独立验证写成反自证原则，AgentCoder 独立生成测试、CANDOR 依自然语言规格独立审 oracle [p.37]，并把 independent verification 列为后续方向 [p.63]。其四，权限与问责：§5.2.5 要求高风险批准成为可审计的状态迁移，记录提议动作、展示证据、揭示风险、批准人、责任边界变化，并把 HITL 从偶发打断改造成持久 harness 状态 [p.64–65]，跨宿主门禁正是这一条的工程形态。可以主张的差异点有三处，正文均未出现：门禁作用在提案与设计阶段，正文的 change contract 作用在 harness 组件、§3.4.2 的 contract 作用在单次状态迁移；门禁横跨三个 runtime，正文的多智能体与共享状态讨论限于单一程序世界 [p.43–46, p.64]；设计哈希作为提案与派生代码、测试、记忆条目之间的可回滚基准，正文只把 rollback 列为变更契约的一个字段而未给出机制 [p.63]。",
+      "limitations": [
+        "作者承认：多数评测只测最终任务成功，混淆基座模型与 harness 的贡献，oracle adequacy 尚未解决 [p.62]；执行反馈会制造虚假的正确感，绿测试不等于完整规格 [p.62]；harness 自演化只在窄设置中被 AutoHarness、AHE、Live-SWE-agent 演示过，稳定性与回滚语义仍然缺失 [p.53]；多智能体在共享仓库上的状态同步仍是开放问题 [p.64]；多模态 code-harness 与 harness 工程作为一门科学都尚未成形 [p.65–66]。",
+        "我看出的：没有检索协议与纳入排除标准，无法判断覆盖完整性，也无法排除选择性引用，67 页的篇幅让“未被引用即未被考虑”的风险无从评估 [p.4]。",
+        "我看出的：缺证据分级，被引数字（16.9% 与 43.3%、14–53%、75–84%）只给结论不给实验条件与任务分布，读者无法判断可迁移性 [p.46, p.52]。",
+        "我看出的：被调研系统的冲突结论没有被裁决。正文一面把 test-gated convergence 称为最有原则的收敛判据 [p.41]，一面指出测试套件不可靠、agent 会针对错误信号做优化 [p.62]，两处对“以测试作为门禁”的建议方向相反，正文没有给出取舍判据。",
+        "我看出的：变更契约与 HITL 问责停留在字段清单层面，没有讨论证据完整性如何保证、谁有权判定不变量已被保持、跨组织部署时责任边界如何映射成系统状态、以及审查者本人出错时的追溯路径 [p.63–65]。",
+        "我看出的：全文没有成本分析。permission 分级、回归套件、canary 部署、evidence bundle 都会提高每次动作的开销，正文只在 trajectory efficiency 中把 token 与 wall-clock 列为待测指标 [p.62]，没有给出开销与收益的权衡。",
+        "未读部分：参考文献表在正文中被省略 [p.67]，引用无法核对；§2.3.3–2.3.4、§4.1.3、§4.3–4.4 与 §5.1.2–5.1.5 只读了标题、表格与关键段落，未逐段通读；Figure 3 时间线（p.9）与 Figure 10–11 的图内细节未逐一核对。"
+      ],
+      "open_questions": [
+        "把 change contract 从 harness 组件级上移到提案级需要补哪些字段：提案的“不变量”如何形式化到可被机器检查，而不停留在自然语言声明 [p.63]。",
+        "evidence bundle 的内容寻址如何定义才既稳定又可回滚：哈希对象是提案文本、检索记录、技能调用序列，还是审查裁决，四者的组合方式决定回滚粒度 [p.62–63]。",
+        "跨宿主门禁如何在三个 runtime 的权限模型之间映射：正文指出同一命令在一次性 sandbox 与生产仓库中风险不同，权限应取决于参数、环境状态、数据敏感度与预期副作用 [p.64]，跨宿主抽象必须携带这些上下文。",
+        "独立审查者的资格与利益冲突如何界定：CANDOR 用自然语言规格审 oracle 以避开实现污染 [p.37]，而在提案审查中规格本身就是待审对象，独立性的参照点需要另行设计。",
+        "提案层的回归套件如何构造：正文的 held-out 回归针对 harness 变更 [p.33]；提案审查失败后回退设计时，是否要同时回退由该提案派生的代码、测试与记忆条目 [p.64]。",
+        "若门禁由 LLM 担任审查者，如何避免审查者与被审对象共享同一失败模式：正文只把 human review 列为 verification stack 中的一件 artifact [p.62]，没有讨论自动化审查者的校准与误判责任。"
+      ]
+    },
+    "error": "",
+    "truncated": false
+  }
+]

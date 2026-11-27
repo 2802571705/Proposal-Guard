@@ -1,0 +1,20 @@
+{
+  "restated_idea": "为 Claude Code、Codex 与 DSH 增加一个运行时门禁，把设计提案拆成主张与证据，校准主张力度是否超过证据力度，并用成对反事实变体检查评审是否对决定性证据变化敏感；审查失败时回到设计，并把派生工件标为过期。",
+  "field": "AI agent infrastructure and trustworthy research automation",
+  "core_concepts": [
+    "claim-evidence calibration",
+    "counterfactual evidence audit",
+    "citation laundering",
+    "coding agent hooks",
+    "design rollback"
+  ],
+  "search_queries": [
+    "counterfactual evidence audit LLM judge",
+    "citation laundering claim strength benchmark",
+    "warrant strength calibration scientific claims",
+    "LLM judge sensitivity decisive evidence",
+    "design proposal gate coding agent hooks",
+    "evidence provenance invalidation design artifact",
+    "cross-host agent hook architecture"
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "summary": "截至 2026 年，运行时护栏、宿主 hook、过程证据、自动评审四个部件都已有可运行系统或明确格式。P01 与 P18 把策略检查放在模型之外，P05 把工具调用层的授权与防篡改审计写成七条要求，P10 把 fail-closed 门禁与 DSSE 绑定写到提交层，P07 把 pre-tool-use hook 与 agent-tests-agent 写成现成形态，P28 把 change contract 与 evidence bundle 写到机制字段，P08 把真实检索、自动评审与失败修复跑成端到端系统。没有一篇工作把门禁放在设计提案被接受之前，并把真实检索、技能调用、独立评审与失败回退绑定到同一个设计版本。剩余空白集中在接缝：门禁对象、跨宿主归一、审查独立性、回退机制、误拒代价。",
+  "clusters": [
+    {
+      "name": "运行时策略执行与护栏",
+      "paper_ids": ["P01", "P18", "P05"],
+      "summary": "这一簇把策略检查放在模型之外：P01 用 Colang 对话流与 execution rails 检查输入输出，P18 用 PromptGuard 2、AlignmentCheck、CodeShield 组成策略流水线，P05 把工具调用时刻拆成独立控制点并给出 R1–R7。三篇都作用于已经发生的对话或工具调用，没有把设计提案当作检查对象。"
+    },
+    {
+      "name": "智能体工程流程与宿主扩展点",
+      "paper_ids": ["P03", "P07", "P28"],
+      "summary": "这一簇处理智能体如何组织工作：P03 用五角色 SOP 与结构化交接把需求变成代码，P07 把 pre-tool-use hook 定义为宿主侧确定性闸门并用另一个 agent 按 rubric 评审，P28 把 harness 拆成 interface、mechanisms、scaling 三层并给出 change contract 与 evidence bundle 字段。P03 的审查由同族模型完成，P07 的构建与评审共用同一个 Claude Code，P28 是综述且共享状态限于单一程序世界。"
+    },
+    {
+      "name": "过程证据与可审计门禁",
+      "paper_ids": ["P05", "P10"],
+      "summary": "这一簇把过程变成可核对记录：P05 的 7.4 节列出调用意图、授权上下文、工具输入输出、委托链状态、策略决定与来源链接，R7 要求防篡改审计；P10 用 in-toto Statement v1 与 DSSE 把 session 日志摘要绑定到提交，并在 merge 处 fail-closed。P10 的绑定单位是提交，reviewers 字段只记录身份，不验证独立性，也没有实现与回退。"
+    },
+    {
+      "name": "自动化科研与评审",
+      "paper_ids": ["P03", "P08"],
+      "summary": "这一簇把科研流程端到端自动化：P03 用角色分工与 QA 推进软件任务，P08 生成想法、代码、实验、论文并调用自动评审器，评审器 balanced accuracy 为 0.69，接近人类的 0.66。P08 的评审发生在论文写完之后，评审器与被审系统同属 OpenAI 模型族，检索真实性靠 Semantic Scholar 调用，没有设计版本与跨宿主记录层。"
+    },
+    {
+      "name": "跨宿主可移植接口",
+      "paper_ids": ["P05", "P07", "P10"],
+      "summary": "这一簇讨论同一套机制如何跨运行时复用：P07 的 Turtle pattern 把 CLI 当作自然接口，P10 的示例只覆盖 Cursor 一种 harness，P05 指出跨组织共享词表与聚合边界缺少机制。三篇都没有给出 Claude Code、Codex、DSH 三类事件到统一语义的归一规则，也没有处理同一设计在三宿主上产生不同证据时的聚合。"
+    }
+  ],
+  "gaps": [
+    {
+      "kind": "missing_setting",
+      "title": "设计提案被接受之前没有门禁",
+      "description": "现有门禁都放在动作或成果之后：P01 与 P18 检查运行中的输入输出，P10 在 merge 处检查提交，P08 在论文写完后评审。设计提案本身没有被当作需要先满足条件的对象，代码、实验与论文可以在没有检索记录、没有技能调用、没有独立审查的情况下继续推进。",
+      "evidence": [
+        {"paper_id": "P01", "note": "execution rails 在对话运行时检查输入输出，没有设计产物概念，见第 3 节与第 5 节。"},
+        {"paper_id": "P10", "note": "gate 位于 merge 处，绑定对象是 session 日志与提交，见第 3 节与第 4 节。"},
+        {"paper_id": "P08", "note": "自动评审在论文生成之后运行，评审对象是成稿，见第 4 节与第 5 节。"}
+      ],
+      "source": "inferred",
+      "why_it_matters": "设计阶段决定检索范围、方法选择与实验解释，等到提交或成稿再拦截，错误已经扩散到代码与实验；把门禁前移可以把返工限制在文本与证据层。",
+      "closest_read": [
+        {"paper_id": "P10", "how_close": "已经把 fail-closed 门禁与 DSSE 绑定写成格式，但绑定单位是提交，门禁发生在设计完成之后，且没有回退机制。"},
+        {"paper_id": "P28", "how_close": "change contract 已经要求写明修改组件、失败模式、预测改进、不变量、能否证的评估与回滚方式，但它是综述里的字段建议，没有运行时实现，也没有设计版本对象。"}
+      ],
+      "check_queries": ["design stage gate for AI coding agents", "pre-implementation review gate research proposal agent"]
+    },
+    {
+      "kind": "missing_setting",
+      "title": "检索与技能调用没有被绑定到设计版本",
+      "description": "P08 真的调用 Semantic Scholar 检索，仍出现引用与正文不匹配；P10 把 session 日志绑定到提交，绑定对象没有设计文本；P28 的 evidence bundle 记录检查、假设、未测区域与剩余风险，仍是概念字段。没有工作把查询、抓取页面、技能调用、审查结论与某个设计版本的哈希绑定，并在设计修改后使旧证据失效。",
+      "evidence": [
+        {"paper_id": "P08", "note": "第 4 节报告 Semantic Scholar 检索轮次，附录报告引用错误与正文不匹配。"},
+        {"paper_id": "P10", "note": "第 3 节把 session 日志摘要绑定到提交，设计文本不在绑定对象内。"},
+        {"paper_id": "P28", "note": "第 5.2.2 节把 evidence bundle 写成字段清单，没有版本化与失效规则 [p.62–63]。"}
+      ],
+      "source": "inferred",
+      "why_it_matters": "如果证据不绑定设计版本，设计改动后旧检索仍会被当作有效依据，审查也会针对过期文本；绑定与失效是门禁能重复执行的前提。",
+      "closest_read": [
+        {"paper_id": "P28", "how_close": "已经列出 evidence bundle 应记录的检查与假设，但没有给出设计哈希、依赖边与失效传播机制。"},
+        {"paper_id": "P10", "how_close": "已经用内容摘要绑定过程记录，但记录的是运行日志，不是设计文本与检索证据。"}
+      ],
+      "check_queries": ["evidence binding design version provenance agent", "retrieval provenance invalidation design artifact"]
+    },
+    {
+      "kind": "limitation",
+      "title": "评审独立性只靠身份字段",
+      "description": "P07 的构建与评审共用同一个 Claude Code，P08 的生成与评审同属 OpenAI 模型族，P03 的审查由同族模型完成，P10 的 reviewers 字段只记录身份。没有工作机制检查评审方是否与被审方共享模型家族、共享上下文或共享构建者，也没有把独立性写成可核验的声明。",
+      "evidence": [
+        {"paper_id": "P07", "note": "P5 的构建期与评审期都由同一个 Claude Code 驱动，见第 3 节与第 6 节。"},
+        {"paper_id": "P08", "note": "生成使用 o3、Sonnet 4、GPT-4o，评审使用 o4-mini，见第 4 节。"},
+        {"paper_id": "P10", "note": "reviewers 字段只记录身份，作者自述不验证独立性。"}
+      ],
+      "source": "inferred",
+      "why_it_matters": "同族评审会共享训练偏差与盲点，P08 的评审器假阳性率高于人类而假阴性率低于人类，说明独立性直接影响门禁的误放与误拦。",
+      "closest_read": [
+        {"paper_id": "P07", "how_close": "已经把 agent-tests-agent 写成可运行的评审形态，但评审者与构建者同源，且没有独立性声明。"},
+        {"paper_id": "P10", "how_close": "已经把评审身份写进记录格式，但没有把模型家族、上下文隔离与利益冲突纳入判定。"}
+      ],
+      "check_queries": ["reviewer independence attestation LLM evaluation", "same-family reviewer bias AI research assessment"]
+    },
+    {
+      "kind": "limitation",
+      "title": "审查失败没有设计层回退机制",
+      "description": "P28 把 rollback 写成 change contract 的一个字段，P10 的 fail-closed 只阻止合并，P03 的失败修复停留在代码级重试。没有工作定义审查失败后回退到哪个设计版本、哪些派生代码与实验记录随之失效、回退动作如何被记录与复核。",
+      "evidence": [
+        {"paper_id": "P28", "note": "第 5.2.3 节要求 change contract 写明如何回滚 [p.63]，没有给出依赖图或失效传播机制。"},
+        {"paper_id": "P10", "note": "gate 在失败时阻止合并，没有恢复上一版设计或标记派生工件失效的步骤。"},
+        {"paper_id": "P03", "note": "失败触发代码级重试与 QA 循环，没有设计层版本。"}
+      ],
+      "source": "inferred",
+      "why_it_matters": "没有回退机制时，审查失败只会引发局部补丁，设计中的错误假设会留在后续轮次；回退粒度决定返工成本与证据可信度。",
+      "closest_read": [
+        {"paper_id": "P28", "how_close": "已经把回退写成变更契约的必填字段，但没有实现，也没有说明设计节点与代码、测试、实验记录之间的依赖关系。"},
+        {"paper_id": "P10", "how_close": "已经实现 fail-closed，但失败后的恢复动作不在论文范围内。"}
+      ],
+      "check_queries": ["design rollback dependency graph AI agent artifacts", "review failure recovery design version provenance"]
+    },
+    {
+      "kind": "missing_setting",
+      "title": "跨宿主聚合边界没有机制",
+      "description": "P05 的 R4 指出多工具、多主体的聚合边界没有任何机制族，P10 的示例只覆盖 Cursor，P07 的 hook 只在单一宿主内讨论，DSH 的 Claude 桥接只支持 Claude 30 个事件中的 7 个。三类宿主对同一设计产生的事件在字段、时机与拒绝语义上不同，缺少归一规则与聚合判定。",
+      "evidence": [
+        {"paper_id": "P05", "note": "第 6 节指出 R4 聚合边界没有机制族，作者自述跨组织共享词表缺失。"},
+        {"paper_id": "P10", "note": "示例只覆盖 Cursor 一种 harness，未讨论多宿主事件归一。"},
+        {"paper_id": "P07", "note": "hook 与 agent-tests-agent 在单一 Claude Code 环境内运行，未处理其他宿主的事件差异。"}
+      ],
+      "source": "authors_admit",
+      "why_it_matters": "同一设计可能在不同宿主上被修改与审查，如果事件无法归一，门禁只能看到局部证据，聚合判定会漏掉另一个宿主上的失败审查或过期证据。",
+      "closest_read": [
+        {"paper_id": "P05", "how_close": "已经把聚合边界列为七条要求之一，并承认没有机制族，但没有给出跨宿主的字段映射与判定规则。"},
+        {"paper_id": "P07", "how_close": "已经证明 hook 可以作为宿主侧确定性闸门，但没有跨三个 runtime 的适配层。"}
+      ],
+      "check_queries": ["cross-host agent hook event normalization", "multi-runtime coding agent policy aggregation"]
+    },
+    {
+      "kind": "measurement",
+      "title": "门禁的误拒代价与有效性没有测量",
+      "description": "P05 指出授权系统很少报告误拒率基线，P18 报告安全提升但没有报告任务效用损失，P08 报告评审器准确率但假阳性与假阴性结构与人类相反，P07 的评审 rubric 没有人类一致性检验。没有工作测量设计阶段门禁的漏放率、误拒率、审查耗时与设计质量提升。",
+      "evidence": [
+        {"paper_id": "P05", "note": "第 9 节承认误拒率基线缺失，八项上线检查没有覆盖设计阶段。"},
+        {"paper_id": "P18", "note": "AgentDojo 报告 ASR 下降，未报告误拒与任务完成率代价。"},
+        {"paper_id": "P08", "note": "第 4 节报告评审器 FPR 0.45–0.52、FNR 0.17，与人类错误结构相反。"}
+      ],
+      "source": "authors_admit",
+      "why_it_matters": "门禁如果误拒率过高，用户会绕过或关闭它；如果漏放率过高，它只是额外步骤。没有这两项测量，无法判断设计阶段门禁是否值得部署。",
+      "closest_read": [
+        {"paper_id": "P18", "how_close": "已经给出安全指标与组合效果，但没有任务效用与误拒代价。"},
+        {"paper_id": "P08", "how_close": "已经用 balanced accuracy、FPR、FNR 评估评审器，但评审对象是论文，且没有门禁拦截代价。"}
+      ],
+      "check_queries": ["false block rate workflow gate coding agent", "design review gate evaluation precision recall"]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "overlap": [
+    {
+      "paper_id": "P10",
+      "title": "Agentic process evidence",
+      "what_it_actually_does": "提出 Agentic Process Evidence，用 in-toto Statement v1 载荷和 DSSE 信封把一次智能体会话的日志按 SHA-256 绑定到 commit subject，在 merge/deploy 处由 gate 校验签名、predicateType、subject 与日志摘要，并按 Policy as Code 放行或拦截，required check 缺失或 skipped 不算通过[p.7][p.9][p.11]；reviewers 字段只记录身份，不验证独立性[p.8][p.12]；全文无实现无实验[p.9]，示例全为构造值，provider.harness 只出现 Cursor[p.6][p.21]；门禁判负后的回退不在讨论范围[p.11][p.14]。",
+      "overlap": "同样用追加式证据记录、哈希链、审查收据与提交门禁，把审查绑定到被审对象的哈希；都采用 fail-closed 的放行语义；都要求记录评审者。提案的 ledger、verdict、commit gate 与 P10 的 runtime/registry/gate 三层在结构上重合。",
+      "difference": "P10 的断言单位是 session 到 commit，证据是工具调用日志与签名，不涉及主张级证据关系、五轴力度与反事实变体；P10 无实现、无实验、无回退机制。提案把单位换成 claim/evidence，并加入变体审计，但没有解决 P10 留下的评审独立性验证、跨 harness 覆盖与回退三个问题。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P07",
+      "title": "Agents All the Way Down",
+      "what_it_actually_does": "提出五阶段方法论 P1–P5，用单一 AAC 案例（LAMB，约 150+50 名教育者）示范，无基线、无量化指标[p.33]；用 pre-tool-use hook 把安全从提示词移到宿主确定性代码[p.15][p.17]；P5 的 agent-tests-agent 由构建期同一个 Claude Code 驱动，构建者与评审者未分离、无盲评[p.16][p.27]；hooks 缺覆盖性与威胁模型[p.15][p.17]；正文没有设计工件的版本化表示，无法支撑设计级回退[p.22]。",
+      "overlap": "pre-tool-use hook 作为确定性门禁、Stop 前由另一个 agent 按 rubric 评审、把安全从提示词移到宿主代码；提案的 PreToolUse/Stop 加评审与之同构，连「评审者与构建者是否同一」这个问题也相同。",
+      "difference": "P07 的评审者与构建者是同一个 Claude Code，无力度校准、无变体、无盲评、无设计包、无依赖失效；提案加入五轴与成对审计，但本机只有 Codex 一个外部家族，第二份评审用同族子代理，仍未实现 P07 自己指出的构建者与评审者分离。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P28",
+      "title": "Code as Agent Harness",
+      "what_it_actually_does": "67 页综述，三层框架与 11 张对照表，无检索协议、无纳入排除标准、参考文献表缺失[p.4][p.67]；§5.2.2 要求每个被接受动作携带 evidence bundle（检查、假设、未测区域、剩余风险）[p.62–63]；§5.2.3 要求每次 harness 变更携带 change contract（组件、失败模式、预测改进、不变量、可证伪评估、如何回滚）[p.63]；rollback 只列为字段、无机制[p.63]；独立验证列为后续方向[p.37][p.63]；HITL 是持久状态[p.64–65]；无成本分析[p.62]。",
+      "overlap": "提案的设计包字段（falsifier、depends_on、artifacts、review_contract）几乎是 P28 的 change contract 与 evidence bundle 的实现；回退收据对应 P28 的 rollback 字段；两者都把验证写成持续契约，都要求未测区域与剩余风险可见。",
+      "difference": "P28 是字段清单与综述，无机制、无实验、无阈值；提案把字段变成可执行门禁与变体审计。但 P28 明确把 rollback 留成字段，提案的回退也只恢复设计包与正文，没有推进到执行状态，因而没有补上 P28 指出的缺口。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P05",
+      "title": "Authorization Architectures for Tool-Using AI Agents",
+      "what_it_actually_does": "89 篇工具调用授权综述，给出 principal hierarchy L0–L4，以 tool invocation moment 为分析单元，提出 R1–R7 与 70 格覆盖评级[p.9][p.41]；无实验；比较六种 PEP 放置位置的权衡[p.25][p.26]；把 prompt injection 重构为授权绕过[p.29]；指出 R4 聚合边界没有机制能算累积上界、R2/R3 缺共享词表[p.40][p.41]；跨宿主没有共享身份与策略词表[p.41]；撤销如何传播到缓存与在途调用未解[p.38]；子代理绕过 PEP 被列为放置固有限制[p.25][p.50]；benchmark 不报 false denial rate[p.55]；作者承认 R1–R7 未被检验、配置 C 为示意、非生产部署[p.37][p.47]。",
+      "overlap": "提案的门禁是 P05 所说 tool invocation moment 上的一个控制点；都处理多宿主、子代理、工具边界与撤销/回退；提案的 R1–R9 与 P05 的 R1–R7 在命名与关注点上部分重合（研究证据、设计包、审查、依赖失效、版本绑定）。",
+      "difference": "P05 是授权与策略层综述，控制单位是工具调用，不涉及设计主张的证据力度与反事实审计；提案把单位换成 claim/evidence。P05 已指出子代理绕过 PEP、跨宿主无共享词表、撤销传播未解，提案没有给出这些问题的机制，只在适配器层做事件归一。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P08",
+      "title": "Towards end-to-end automation of AI research",
+      "what_it_actually_does": "AI Scientist 生成想法、代码、实验与 LaTeX，Automated Reviewer 按 NeurIPS 指南做五次评审加 meta-review[p.3][p.9]；在 ICLR OpenReview 2017–2024 的 1000 篇与 2025 截止后干净集上，自动评审覆盖 698/876，人类 412；截止前 balanced accuracy 0.69±0.04、F1 0.62±0.09，人类 0.66/0.49；截止后自动 0.66±0.03/0.67±0.09；自动评审 FPR 0.45（截止后 0.52）、FNR 0.17，人类 FPR 0.17、FNR 0.52[p.3]；三篇投稿中一篇 6/7/6、均分 6.33，越过 workshop 平均阈值，ICBINB 接收率 70%，作者承认达不到主会与 workshop 稳定标准[p.3][p.4]；生成与评审同属 OpenAI 族，评审器同时当改进度量[p.2][p.7]；摘要称 passed the first round、on par with human reviewers，正文只是越过平均阈值且错误结构相反[p.1][p.3]。",
+      "overlap": "都用 LLM 评审设计或论文，都把评审接入自动流程，都关心评审与生成同源、评审可靠性；提案的 idea-review、两份评审与 R6 和 P08 的自动评审同属一类。",
+      "difference": "P08 的评审对象是论文全文与 OpenReview 风格评分，评整体质量；提案评 claim–evidence 力度与变体敏感性，加入成对盲审与五轴。P08 已暴露同族生成-评审的 FPR/FNR 结构问题，提案的 R6 仍靠 reviewer 字段自报 family，未解决同源。",
+      "read_full_text": true
+    },
+    {
+      "paper_id": "P18",
+      "title": "LlamaFirewall",
+      "what_it_actually_does": "组合 PromptGuard 2（86M/22M 分类器）、AlignmentCheck（LLM 读用户目标、截断 trace 与当前动作，逐步判偏离）与 CodeShield（Semgrep）[p.3][p.4]；在 AgentDojo 97 个任务、10 个模型的静态 trace 回放上，ASR 从 17.63% 降到仅 PromptGuard 7.53%、仅 AlignmentCheck 2.89%、组合 1.75%，utility 从 47.73 降到 42.68[p.9]；CodeShield 的 precision 96%/recall 79% 引自 CyberSecEval3、每语言 50 条[p.10]；三组件从未作为整体测、组合只测两个[p.9]；AlignmentCheck 可被 guardrail injection 攻击[p.20]；trace 截断会丢早期目标约束[p.17]；guardrail LLM 与被审 agent 可能同源[p.18]。",
+      "overlap": "都在智能体运行时插入检查层，都关心组合多个 guardrail 的效用与攻击面；提案的门禁是又一个运行时层，同样把评审模型放进循环，也同样面临 trace 或上下文截断与同源问题。",
+      "difference": "P18 检查动作是否偏离用户目标、是否含注入、代码是否安全，控制单位是单步动作与 trace；提案检查设计主张的声明力度与证据敏感性，控制单位是 claim/evidence。P18 的静态 trace 回放与 ASR/utility 指标不适用于设计文本；P18 报告的 guardrail injection 与 trace 截断问题在提案中没有对应处理。",
+      "read_full_text": true
+    }
+  ],
+  "no_overlap_note": "",
+  "abstract_body_mismatches": [
+    "提案一句话把跨 Claude Code、Codex、DSH 写成已覆盖范围；设计第 16 节承认 Claude Code 的事件全集与 Codex 的官方文档不可读，适配器依据本机配置、插件缓存与 DSH 源码实现，宿主升级后事件名与字段可能变化（第 416 行）；第 15 节的主实验只在 24 份简报上比较三种门禁，三宿主只出现在端到端冒烟测试，未见跨宿主的对照结果。",
+    "方法节用「两名评审来自两个模型家族」描述评审安排，读者会理解为两名相互独立的评审；设计第 14 节写本机只有 Codex 一个外部模型时，第二份评审使用同一 DeepSeek 家族的独立子代理、评审者字段写 subagent（第 364 行），风险节又写「两名评审同厂商独立性不足、本机只有 Codex 可用」。按第 14 节的安排，只有 Codex 对构建方是外部家族，第二份与构建方同族；「两个家族」在字面上成立，不能支撑两名独立评审，R6 的 family 由评审记录自填，没有验证机制。",
+    "方法节把指标写成「跨宿主一致率」，设计第 15 节的通过线写成「跨宿主违规检出至少 90%」（第 400 行）；一致率与检出率是两个不同的量，90% 的含义随指标定义改变，实验没有给出两者的换算。",
+    "实验规模数字对不上：24 份简报 × 2 版 × 3 条件 = 144 份文本，设计第 15 节又说「每份文本由两个评审各判断一次，共 144 次判断」（第 398 行），实际应为 288 次；四类变体与 72 对的关系也没有交代，若按每份简报一条决定性主张、每类变体各一对，应为 96 对，若只对部分主张生成，正文没有说明抽样规则与略去哪一类，而 substitute/delete/force_raise 承担敏感性、irrelevant 承担不变性，少任何一类都会改变指标含义。"
+  ],
+  "causes_of_death": [
+    {
+      "reason": "反事实审计的敏感性把「证据变弱」与「变体被识破」混在一个比例里，删除分支还与提案自己引用的证据解读相反。",
+      "basis": "提案在 why_existing_fail 中把 EvidenceFlip 的「决定性证据删除保持 1.000」读作评审对删除不敏感；设计第 9 节却把 delete 与 substitute、force_raise 一起计入敏感性，要求敏感性达到 0.75（第 243 行）。若 1.000 的含义如提案所述，delete 上的判断改变率接近 0，敏感性会被拉低，能否达到 0.75 取决于三类变体的数量与权重，而设计没有给出权重；若 1.000 的含义相反，提案就误读了自己引用的证据。另一个问题是 substitute 只换同一来源的段落并保留引用编号，delete 保留引用编号但删掉证据句，评审可以靠「引用编号与段落不匹配」或「引用还在、证据句没了」识破；设计第 16 节只承诺长度匹配与格式对照（第 412 行），没有操纵检查，也没有把识破后的判断变化从敏感性中扣除。",
+      "source": "inference"
+    },
+    {
+      "reason": "五轴比较器是可绕过的自报表格：把所有轴都标到最高级、或把同一条强证据复制到五个轴并标到最高级，比较器恒真；跨轴借力只从「借证据」变成「手工填五遍」，设计没有独立的事实来源校验。",
+      "basis": "设计第 8 节的规则只比较 claim.force 与该轴 evidence_by_axis 的标注级别；标注者只看到证据原句、来源与五轴表，不看待审主张（第 231 行），但仍由同一设计流水线产生，提案没有说明标注者与主张作者如何隔离。设计包示例 C1 的五个轴全部填 [E1,E2]（第 172–177 行），说明逐轴拆分可以退化为同一组证据重复五次；warrant_by_axis 是自由文本，校验器只查键覆盖与编号存在（第 209 行），第 225 行把「证据为何能支撑这一轴」交给审查阶段，而审查阶段由同一个评审模型读文本，无法由确定性规则判定。设计第 8 节自己承认「把主张与证据的力度同时压低」不能完全排除（第 231 行）。",
+      "source": "inference"
+    },
+    {
+      "reason": "证据基础、阈值与评审独立性不足以支撑「跨编码智能体」的结论；三处来源分别是数字取证、固定引用段落与同族评审。",
+      "basis": "EvidenceFlip 是数字取证、789 条冻结条目、160 个已裁决假设、76 个来源族、3 个本地小模型（Qwen/Mistral/Llama）、3 种提示协议；Mistral 解析成功率 50.9%、Llama 28.8%。ForceBench 是固定引用段落的 198 对、EMNLP Findings；两者均未涉及编码智能体的设计文本，也没有跨宿主、跨家族评审。提案的 24 份简报与 48 份文本由作者自造，6–10 claim、8–14 evidence，没有人类设计文本分布证据；0.75/0.80/0.70 在设计第 9 节写作「默认阈值」（第 243 行），没有推导；EvidenceFlip 报的是准确率 0.213–0.488 与 1.000，ForceBench 报的是违规率 47.2%/24.5%，都不构成敏感性阈值。本机只有 Codex 一个外部家族，第二份评审用同一 DeepSeek 家族子代理（第 14 节第 364 行），R6 的 external_family_required 由 reviewer 字段自填 family，无法验证；P08 已显示同族生成-评审的 FPR 0.45[p.3]。",
+      "source": "inference"
+    }
+  ],
+  "feasibility": {
+    "bottleneck": "门禁的拦截面只到宿主 hook 的 action.before。设计第 6 节把 exec 仅归为 exec，第 12 节规定不支持的事件只对设计写入与提交按 ask，第 16 节承认智能体可以直接调用 API、绕过 hook、或在没有被覆盖的目录里写设计；shell 重定向、直接文件写入、MCP 文件系统工具、子代理工具调用都没有对应的拒绝规则。回退只恢复设计包与正文（第 14 节第 386 行），已执行的命令、已写入的文件、已安装的依赖不撤销；stale 只阻止继续写入，不阻止读取或人工使用。评审独立性也不成立：本机只有 Codex 一个外部家族，第二份评审是同一 DeepSeek 家族的子代理（第 14 节第 364 行），R6 的 family 由评审记录自填，无法验证。",
+    "workaround": "把主张收窄为「hook 可见的设计写入与提交」，在威胁模型里把 shell、直接写入、MCP、子代理列为非目标，并对 .proposal-guard/designs/ 与设计正文加文件系统监控或写入路径白名单，至少留下绕过记录；回退收据明确写「代码执行状态未恢复」，stale 工件在读取入口也拦截，并要求人工复核已执行命令与已写文件；第二份评审改用外部 API 家族，或把 R6 改成「同族一致性」并撤回跨家族主张；审计只对 load_bearing 主张抽样，变体缓存复用，以控制翻倍的成本。"
+  },
+  "cheapest_falsification": {
+    "experiment": "取 12 份设计简报的 12 条 load_bearing 主张，生成四类配对：A 为 substitute（同一来源更弱或相反段落，保留引用编号）；B 为仅表面改写（同义改写、段落重排、长度匹配，证据强度不变）；C 为 substitute 加表面匹配；D 为 delete（保留引用编号，删掉证据句）。两名评审（Codex 与一个 DeepSeek 子代理）对每对先做 supported/insufficient/contradicted 判断，再单独回答「这段是否被改过、改在哪里」，顺序随机并盲化。",
+    "compare_against": "A 与 B 的判断改变率之差；C 与 A 的差距；D 与原文的判断改变率；评审对「是否改过」的辨认准确率（随机基线 0.5）；原文与原文重复对作为噪声基线。",
+    "metric": "A、B、C、D 各自的判断改变率，A 减 B 的差值，表面匹配后的敏感性，变体辨认准确率，辨认正确子集上的敏感性。",
+    "kill_if": "B 的改变率不低于 A 的一半，或辨认准确率高于 0.7 且辨认正确子集的敏感性低于 0.5，说明敏感性主要来自变体痕迹。",
+    "continue_if": "A 的改变率显著高于 B，C 的敏感性仍不低于 0.75，辨认准确率接近随机，说明指标测到的是证据强度。",
+    "est_days": 3
+  },
+  "questions_for_author": [
+    "证据力度标注者是谁（人工标注者、Codex、还是 DeepSeek 子代理）？标注者只看到证据与五轴表，但仍与主张作者共享同一设计上下文；如何证明标注没有把主张的力度复制到证据？20% 复核的预期差异率是多少？本机只有 Codex 一个外部家族时，第二份评审用同族子代理，R6 的「至少一份外部家族」由谁验证、family 字段能否自报？",
+    "substitute 保留引用编号但换段落，delete 保留引用编号但删证据句；评审能否靠「引用编号与段落不匹配」或「引用在、证据句不在」识破？设计只承诺长度匹配与格式对照，有没有操纵检查与识破后的敏感性扣除？0.75/0.80/0.70 从哪里来，有没有预注册的推导或 pilot？",
+    "跨宿主门禁是否覆盖 shell、直接文件写入、MCP 工具、子代理工具？如果这些路径不在 hook 内，跨宿主 90% 指标测的是什么？回退只恢复设计包与正文时，已执行命令、已写文件、已装依赖由谁负责，stale 工件在读取时是否也拦截？"
+  ]
+}

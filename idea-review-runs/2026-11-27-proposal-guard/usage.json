@@ -1,0 +1,8 @@
+{
+  "codex": {
+    "model": "codex",
+    "calls": 3,
+    "input_tokens": 165151,
+    "output_tokens": 10869
+  }
+}
