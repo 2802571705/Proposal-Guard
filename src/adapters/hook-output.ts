@@ -7,15 +7,20 @@ export interface HookResult {
   stderr?: string;
 }
 
-export function mapClaudeEvent(name: string): GateEvent['kind'] {
-  const map: Record<string, GateEvent['kind']> = {
-    SessionStart: 'session.start',
-    UserPromptSubmit: 'prompt.submit',
-    PreToolUse: 'action.before',
-    PostToolUse: 'action.after',
-    Stop: 'turn.stop',
-  };
-  return map[name] ?? 'action.before';
+const EVENT_KINDS: Record<string, GateEvent['kind']> = {
+  SessionStart: 'session.start',
+  UserPromptSubmit: 'prompt.submit',
+  PreToolUse: 'action.before',
+  PostToolUse: 'action.after',
+  Stop: 'turn.stop',
+};
+
+export function mapClaudeEvent(name: string): GateEvent['kind'] | undefined {
+  return EVENT_KINDS[name];
+}
+
+export function isKnownEvent(name: string): boolean {
+  return Object.hasOwn(EVENT_KINDS, name);
 }
 
 export function claudeOutput(eventName: string, decision: Decision): unknown {

@@ -32,9 +32,12 @@ try {
 
 const eventName = String(raw.hook_event_name ?? raw.event_name ?? 'PreToolUse');
 const kind = mapClaudeEvent(eventName);
-const event = normalizeEvent(host, { ...raw, kind }, process.cwd());
+const event = normalizeEvent(host, { ...raw, kind: kind ?? 'action.before' }, process.cwd());
 try {
-  const decision = new Gate(event).handle();
+  // 未知事件按 ask 处理：宿主升级新增的事件不能静默放行
+  const decision = kind
+    ? new Gate(event).handle()
+    : { kind: 'ask' as const, reason: `宿主事件 ${eventName} 尚未覆盖，请确认本次操作。`, next_action: '确认后继续；若持续出现请更新适配器。' };
   const result = makeResult(host, eventName, decision);
   process.stdout.write(result.stdout);
   process.exit(result.exitCode);

@@ -9,7 +9,7 @@ import { Ledger } from '../core/ledger.js';
 import { advance, failToDesign, initialState, loadState, saveState } from '../core/state.js';
 import { ensureProjectDirs, normalizeEvent, sha256 } from '../core/util.js';
 import { containsApprovalClaim, isDesignTarget, isProposalPrompt } from '../core/trigger.js';
-import { makeResult } from '../adapters/hook-output.js';
+import { makeResult, mapClaudeEvent } from '../adapters/hook-output.js';
 
 const scratch = path.resolve(process.cwd(), '.scratch', 'tests');
 
@@ -178,6 +178,13 @@ test('触发词与批准声明可识别', () => {
   assert.equal(isProposalPrompt('今天天气如何'), false);
   assert.equal(containsApprovalClaim('方案已经验证通过'), true);
   assert.equal(containsApprovalClaim('方案仍在设计'), false);
+});
+
+test('未知宿主事件按 ask 处理', () => {
+  assert.equal(mapClaudeEvent('Notification'), undefined);
+  const result = makeResult('claude', 'Notification', { kind: 'ask', reason: '未覆盖的事件' });
+  const payload = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string } };
+  assert.equal(payload.hookSpecificOutput.permissionDecision, 'ask');
 });
 
 test('Claude 拒绝输出使用 permissionDecision', () => {
