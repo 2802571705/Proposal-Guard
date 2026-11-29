@@ -36,12 +36,8 @@ export function isDesignTarget(event: GateEvent): boolean {
   const target = String(input.file_path ?? input.path ?? input.target ?? '');
   if (!target) return false;
   const normalized = target.replaceAll('\\', '/').toLowerCase();
-  return (
-    normalized.includes('design.md') ||
-    normalized.includes('proposal') ||
-    normalized.includes('researchwrite') ||
-    normalized.includes('proposal-guard/designs')
-  );
+  const base = event.cwd.split(path.win32.sep).join('/').replace(/\/$/, '').toLowerCase();
+  return normalized.startsWith(`${base}/.proposal-guard/designs/`);
 }
 
 export function readDesignHash(cwd: string): string | null {

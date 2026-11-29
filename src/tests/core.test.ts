@@ -8,7 +8,7 @@ import { Gate } from '../core/gate.js';
 import { Ledger } from '../core/ledger.js';
 import { advance, failToDesign, initialState, loadState, saveState } from '../core/state.js';
 import { ensureProjectDirs, normalizeEvent, sha256 } from '../core/util.js';
-import { containsApprovalClaim, isProposalPrompt } from '../core/trigger.js';
+import { containsApprovalClaim, isDesignTarget, isProposalPrompt } from '../core/trigger.js';
 import { makeResult } from '../adapters/hook-output.js';
 
 const scratch = path.resolve(process.cwd(), '.scratch', 'tests');
@@ -161,6 +161,16 @@ test('状态机按顺序推进并在三轮后阻塞', () => {
   state = advance(state, 'review');
   state = failToDesign(state, '第三轮');
   assert.equal(state.stage, 'blocked');
+});
+
+test('设计目标只认项目内的设计目录', () => {
+  const cwd = path.resolve('.scratch', 'trigger-probe');
+  const event = (file: string) =>
+    normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Write', tool_input: { file_path: file }, cwd }, cwd);
+  assert.equal(isDesignTarget(event(path.join(cwd, '.proposal-guard', 'designs', 'a.md'))), true);
+  assert.equal(isDesignTarget(event(path.join(cwd, 'src', 'cli.ts'))), false);
+  assert.equal(isDesignTarget(event(path.join(cwd, 'design.md'))), false);
+  assert.equal(isDesignTarget(event(path.join(path.dirname(cwd), 'other', '.proposal-guard', 'designs', 'a.md'))), false);
 });
 
 test('触发词与批准声明可识别', () => {
