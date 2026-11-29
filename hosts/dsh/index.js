@@ -42,11 +42,19 @@ function invoke(eventName, payload) {
   return { kind: 'allow' };
 }
 
+function workspaceOf(agent) {
+  const cwd = agent?.session?.header?.cwd;
+  if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) {
+    throw new Error('无法确定会话工作目录：session.header.cwd 缺失');
+  }
+  return cwd;
+}
+
 function sessionOf(exec) {
   const agent = exec?.agent;
   return {
     session_id: agent?.session?.id ?? agent?.id ?? 'dsh',
-    cwd: process.cwd(),
+    cwd: workspaceOf(agent),
   };
 }
 
@@ -55,10 +63,10 @@ export function apply(ctx) {
     const decision = invoke('PreToolUse', {
       ...sessionOf(exec),
       tool_name: exec.name,
-      tool_input: exec.input,
+      tool_input: exec.arguments,
     });
-    if (decision.kind === 'deny') return { kind: 'deny', reason: decision.reason };
-    if (decision.kind === 'ask') return { kind: 'ask' };
+    if (decision.kind === 'deny') return { kind: 'deny', reason: decision.reason, info: { name: 'ProposalGuard', code: 'PROPOSAL_GATE' } };
+    if (decision.kind === 'ask') return { kind: 'ask', reason: decision.reason };
     return next();
   });
 
@@ -66,7 +74,7 @@ export function apply(ctx) {
     const decision = invoke('PostToolUse', {
       ...sessionOf(exec),
       tool_name: exec.name,
-      tool_input: exec.input,
+      tool_input: exec.arguments,
       tool_response: result,
     });
     if (decision.kind === 'deny') return { kind: 'block', reason: decision.reason };
@@ -76,7 +84,7 @@ export function apply(ctx) {
   ctx.on('agent/turn-stopping', async (payload, next) => {
     const decision = invoke('Stop', {
       session_id: payload?.agent?.session?.id ?? 'dsh',
-      cwd: process.cwd(),
+      cwd: workspaceOf(payload?.agent),
     });
     if (decision.kind === 'deny' && typeof payload?.agent?.steer === 'function') {
       payload.agent.steer({ role: 'user', content: decision.reason });
