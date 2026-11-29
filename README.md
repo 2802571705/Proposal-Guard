@@ -35,11 +35,11 @@
 1. 运行 node --version，确认主版本不低于 22。低于 22 时停止，告诉我需要 Node 22 或更高版本。
 2. 选定安装目录，默认 ~/tools/Proposal-Guard。目录已存在时先运行 git -C <目录> status --short；有未提交改动就停止并询问我，不要覆盖。
 3. 运行 git clone https://github.com/2802571705/Proposal-Guard.git <目录>，然后进入目录执行 npm install 与 npm run build。
-4. 询问我要接入哪些宿主：claude、codex、dsh 或 all。读取对应的目标配置文件（~/.claude/settings.json、~/.codex/hooks.json 或 ~/.dsh/proposal-guard/），把将要新增的钩子条目贴给我，等我确认后再运行 node dist/cli.js install --host <选择>。
-5. 运行 node dist/cli.js doctor --host <选择>，逐项报告结果。capability_verified 只说明钩子命令能够执行，不代表宿主已经加载钩子。
+4. 询问我要接入哪些宿主：claude、codex、dsh 或 all。读取对应的目标配置文件（~/.claude/settings.json、~/.codex/proposal-guard/ 或 ~/.dsh/proposal-guard/ 与当前 profile），把将要新增的钩子条目贴给我，等我确认后再运行 node dist/cli.js install --host <选择>。
+5. 运行 node dist/cli.js doctor --host <选择>，逐项报告结果。capability_verified 说明钩子命令能够执行，blocking_verified 说明探针写入确实被拒绝。
 6. 把安装结果告诉我，并列出我还需要手动完成的步骤：
    - Codex：在 Codex 中运行 /hooks，检查并信任新增条目。
-   - DSH：把 @proposal-assistant/dsh-gate 加入 profile 的 dsh.profile.bundles，把插件目录链接到 profile 的 node_modules/@proposal-assistant/dsh-gate，然后重启 DSH。
+   - DSH：重启 DSH，让 profile 的 bundles 装配插件。
    - Claude Code：新开会话后生效。
 7. 最后给出卸载命令 node dist/cli.js uninstall --host <选择>。
 
@@ -85,14 +85,14 @@ node dist/cli.js install --host all
 | 宿主 | `--host` 取值 | 写入位置 | 安装后还需要做什么 |
 | --- | --- | --- | --- |
 | Claude Code | `claude` | `~/.claude/settings.json` | 新开会话后生效 |
-| Codex | `codex` | `~/.codex/hooks.json` | 在 Codex 中运行 `/hooks`，检查并信任新增条目 |
-| DSH | `dsh` | `~/.dsh/proposal-guard/` | 把插件加入 profile 的 bundles，建立链接，重启 DSH |
+| Codex | `codex` | `~/.codex/proposal-guard/`（插件包与本地 marketplace） | 安装器自动注册插件；首次运行在 `/hooks` 中确认信任 |
+| DSH | `dsh` | `~/.dsh/proposal-guard/` 与当前 profile | 安装器自动接线；重启 DSH 后加载 |
 
-`--host all` 一次写入三个宿主。`--project` 只写当前仓库的 `.claude/settings.json` 或 `.codex/hooks.json`，适合在单个项目里试用。安装器只增删带标记的条目，保留你原有的钩子。
+`--host all` 一次写入三个宿主。`--project` 只写当前仓库的 `.claude/settings.json`，适合在单个项目里试用。安装器只增删带标记的条目，保留你原有的钩子。
 
-Codex 按钩子定义的哈希记录信任状态。改动钩子命令、参数或路径之后，需要重新运行 `/hooks` 信任一次。
+Codex 按钩子定义的哈希记录信任状态。改动钩子命令、参数或路径之后，需要重新运行 `/hooks` 信任一次。安装器把插件写到 `~/.codex/proposal-guard`（`.codex-plugin/plugin.json`、`hooks/codex-hooks.json`、`.claude-plugin/marketplace.json`），再调用 `codex plugin marketplace add` 与 `codex plugin add proposal-guard@proposal-guard` 完成注册；没有 codex 命令时只落盘文件，并在输出里给出提示。`--no-register` 跳过注册，`--project` 场景不注册。
 
-DSH 的安装分两步。安装器写入 `~/.dsh/proposal-guard/hooks.json` 与 `config.json`，并把适配插件复制到 `~/.dsh/proposal-guard/plugin`；DSH 不会扫描这个目录，需要把 `@proposal-assistant/dsh-gate` 加入 profile 的 `dsh.profile.bundles`，再把插件目录链接到 profile 的 `node_modules/@proposal-assistant/dsh-gate`，重启后加载。安装器不修改用户 profile，避免破坏已有装配。插件读取 `config.json` 中的 `hookPath`，也可以用环境变量 `PROPOSAL_GUARD_HOOK` 覆盖。适配插件当前注册 `tools/pre-execute`、`tools/post-execute`、`agent/turn-stopping` 三个事件。
+DSH 的安装由安装器一次完成：写入 `~/.dsh/proposal-guard/hooks.json` 与 `config.json`，把适配插件复制到 `~/.dsh/proposal-guard/plugin`，再向当前 profile（`--profile`，缺省读 `DSH_PROFILE`，最后回退到 `desktop`）的 `package.json` 写入 `"@proposal-assistant/dsh-gate": "link:…"` 依赖、把包名加入 `dsh.profile.bundles`、在 `node_modules` 下建立 junction，重启 DSH 后由 bundles 装配。插件读取 `config.json` 中的 `hookPath`，也可以用环境变量 `PROPOSAL_GUARD_HOOK` 覆盖。适配插件注册 `tools/pre-execute`、`tools/post-execute`、`agent/turn-stopping` 三个事件。
 
 卸载：
 
@@ -100,7 +100,7 @@ DSH 的安装分两步。安装器写入 `~/.dsh/proposal-guard/hooks.json` 与 
 node dist/cli.js uninstall --host all
 ```
 
-Claude Code 与 Codex 只删除命令中包含 `--host <宿主>` 的条目。DSH 会删除 `~/.dsh/proposal-guard` 整个目录。
+Claude Code 只删除命令中包含 `--host claude` 的条目。Codex 调用 `codex plugin remove` 与 `codex plugin marketplace remove`，并删除 `~/.codex/proposal-guard`。DSH 删除 `~/.dsh/proposal-guard` 整个目录，并从 profile 的依赖、bundles 与 `node_modules` 中移除插件。
 
 ## 快速开始
 
@@ -143,9 +143,9 @@ Claude Code 与 Codex 只删除命令中包含 `--host <宿主>` 的条目。DSH
 
 | 命令 | 作用 |
 | --- | --- |
-| `install --host <claude\|codex\|dsh\|all>` | 写入宿主钩子；配合 `--project` 写入当前仓库 |
-| `uninstall --host <claude\|codex\|dsh\|all>` | 删除钩子条目；DSH 删除整个目录 |
-| `doctor --host <claude\|codex\|dsh>` | 探测钩子命令能否执行，输出检查项 |
+| `install --host <claude\|codex\|dsh\|all>` | 写入宿主钩子与插件，注册 Codex 插件、接线 DSH profile；配合 `--project` 写入当前仓库 |
+| `uninstall --host <claude\|codex\|dsh\|all>` | 删除钩子条目与插件，注销 Codex marketplace、断开 DSH profile |
+| `doctor --host <claude\|codex\|dsh>` | 每个宿主发一次能力探针与一次真实阻断探针，写入 `hook_verified` 与 `blocking_verified` |
 | `start` | 把阶段从 `idle` 推进到 `research` |
 | `status` | 显示阶段、账本校验结果、设计包哈希与宿主探测结果 |
 | `advance --to <阶段>` | 手动推进阶段 |
@@ -187,7 +187,7 @@ Claude Code 与 Codex 只删除命令中包含 `--host <宿主>` 的条目。DSH
 - 证据链的信任根与被治理进程处于同一用户边界。同一用户主动重写快照、账本与锚点时，门禁无法发现。
 - 设计包校验只检查形式约束与引句一致性，不判断证据本身是否可靠，也不判断方案在工程上是否可行。
 - 力度评分来自标注者的判断。项目没有校准数据，不声明评分的一致性、效度或统计效能。
-- `doctor` 的 `capability_verified` 只证明钩子命令能够执行，不证明宿主已经加载钩子，也不证明钩子会在预期事件上触发。
+- `doctor` 的 `capability_verified` 只证明钩子命令能够执行；`blocking_verified` 由隔离探针工程里的一次设计写入核对得出，只覆盖该写入路径与当前阶段，不证明宿主一定加载了钩子。
 - 钩子只看见被宿主中介的工具事件。shell 重定向、`python -c`、MCP 文件系统工具、子智能体独立会话、IDE 保存与符号链接都可能绕过门禁。
 - DSH 适配插件只接入三个事件，`agent/session-start` 与 `agent/pre-step` 还没有注册。DSH 的事件语义与两个原生宿主不完全等价，跨宿主结论需要分别验证。
 - 触发词是固定列表，不在列表内的设计请求不会自动进入门禁。

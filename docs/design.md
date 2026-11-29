@@ -449,13 +449,13 @@ stateDiagram-v2
 
 Claude Code 适配器写入 `~/.claude/settings.json` 的 `hooks` 键，项目级写入 `.claude/settings.json`。它注册五个事件，命令为 `node <install_dir>/bin/proposal-guard.js hook claude <event>`。命令从标准输入读取 JSON，输出宿主需要的 JSON 或退出码。Windows 上命令使用正斜杠路径，包含空格的路径用双引号包裹；需要 PowerShell 时设置 `shell: "powershell"`。适配器不读取用户的其他配置，只处理 `proposal-guard` 自己的键。
 
-Codex 适配器写入 `~/.codex/hooks.json`，并在插件清单中声明 `hooks` 与 `skills`。事件名与 Claude 相同，输入字段使用 Codex 的 `hook_event_name`、`session_id`、`turn_id`、`tool_name`、`tool_input`、`cwd`。安装后 `doctor` 提示用户在 Codex 中运行 `/hooks`，检查并信任新条目；未信任时适配器不会生效，`doctor` 把这一项标为「待用户操作」。
+Codex 适配器以插件形式安装到 `~/.codex/proposal-guard`：`.codex-plugin/plugin.json` 声明 `hooks`，`hooks/codex-hooks.json` 使用 CamelCase 事件名，`.claude-plugin/marketplace.json` 提供本地 marketplace。安装器随后调用 `codex plugin marketplace add` 与 `codex plugin add proposal-guard@proposal-guard` 完成注册；没有 codex 命令时只落盘文件并输出提示。事件名与 Claude 相同，输入字段使用 Codex 的 `hook_event_name`、`session_id`、`turn_id`、`tool_name`、`tool_input`、`cwd`。安装后 `doctor` 提示用户在 Codex 中运行 `/hooks`，检查并信任新条目；未信任时适配器不会生效。安装器不修改 `config.toml` 中的信任哈希。
 
 DSH 适配器以本地插件形式注册。插件入口导出 `name`、`inject`、`apply`，在 `apply` 中用 `ctx.on("agent/session-start", ...)`、`ctx.on("agent/pre-step", ...)`、`ctx.on("tools/pre-execute", ...)`、`ctx.on("tools/post-execute", ...)`、`ctx.on("agent/turn-stopping", ...)` 注册处理函数。`tools/pre-execute` 返回 `{kind:"deny", reason}` 阻止写入；`tools/post-execute` 记录结果；`agent/turn-stopping` 取 `agent` 实例并调用 `agent.steer()`。插件不修改 DSH 核心，卸载时通过 `ctx.effect` 清理监听器。
 
 不支持的宿主事件按 `ask` 处理，仅对设计写入与提交生效；普通工具调用放行。这样不会因为某个宿主缺少事件而静默放行关键动作，也不会把所有操作都变成询问。适配器在日志中记录 `unsupported_event` 与原始事件名，便于后续补齐。
 
-每个适配器在安装后都要通过 `doctor --probe`。探测向已安装命令发送一条合成的 `action.before`，检查四件事：命令存在并可执行；输入 JSON 能被解析；返回的决策为 `allow`、`deny` 或 `ask`；在测试项目上能真正阻断一次设计写入。探测请求带 `session_id` 与随机 `nonce`，响应必须原样回传两者；不回传或回传不一致时只能记为 `capability_verified`。四项与回传都通过，才把该宿主的 `hook_verified` 写为真，并在 `health.json` 记录探测时间、命令路径、安装文件哈希、退出码与响应摘要；`hook_verified` 与会话、安装哈希、探测时间绑定，任一变化后失效。探测失败、超时、返回空输出或 JSON 无法解析时，`hook_verified` 为假，适配器此后对所有设计写入返回 `deny`。三个宿主分别探测、分别记录 `blocking_verified`；Claude 的探测通过不能推出 Codex 或 DSH 可用，反之亦然。
+每个适配器在安装后都要通过 `doctor` 的真实阻断探测。探测在一个隔离的探针工程里写入自带的 `health.json`，先发 `SessionStart` 确认命令可执行、输入 JSON 可解析、输出可解析，再发一条写 `.proposal-guard/designs/probe.md` 的 `PreToolUse`。判定通过的条件是决策为拒绝且探针文件没有被创建；此时把 `hook_verified` 与 `blocking_verified` 同时写为真，并在 `health.json` 记录探测时间、安装文件哈希与 `nonce`。`hook_verified` 与会话、安装哈希、探测时间绑定，任一变化后失效。探测失败、超时、返回空输出或 JSON 无法解析时，`hook_verified` 为假，适配器此后对所有设计写入返回 `deny`。三个宿主分别探测、分别记录 `blocking_verified`；Claude 的探测通过不能推出 Codex 或 DSH 可用，反之亦然。
 
 适配器还要处理事件流为空的情况。会话开始时没有收到 `session.start`，或运行中连续多个工具调用没有 `action.before`/`action.after`，`health.json` 记录 `event_gap`；在 `event_gap` 未清除前，设计写入按 `deny` 处理，普通工具调用按 `ask` 处理。事件流为空不能解释为“没有违规”，只能解释为“门禁没有观察到”。这条规则让“未安装”与“已安装但没有事件”都表现为阻塞，而不是静默放行。
 
@@ -475,9 +475,9 @@ DSH 适配器以本地插件形式注册。插件入口导出 `name`、`inject`�
 
 Claude 的写入路径为 `~/.claude/settings.json`，项目级为 `.claude/settings.json`。安装器读取现有 JSON，只修改 `hooks` 下与 `proposal-guard` 相关的条目；写入前把原文件复制为 `settings.json.proposal-guard.bak`；写入使用临时文件加原子替换；重复安装时比较条目内容，相同则跳过。卸载时只删除自己写入的条目，若备份文件存在且当前文件未被其他程序修改，恢复备份；否则只删除自己的键。
 
-Codex 的写入路径为 `~/.codex/hooks.json`，插件清单写入 `~/.codex/plugins/proposal-guard/.codex-plugin/plugin.json`。安装器不修改 `config.toml` 中的信任哈希，安装后提示用户运行 `/hooks`。`doctor` 读取 `config.toml`，检查是否存在对应条目的 `trusted_hash`；没有则输出「待信任」。
+Codex 的写入路径为 `~/.codex/proposal-guard`：`.codex-plugin/plugin.json`、`hooks/codex-hooks.json`、`.claude-plugin/marketplace.json`。安装器调用 `codex plugin marketplace add` 与 `codex plugin add` 注册，`--no-register` 跳过注册。它不改写 `config.toml` 中的信任哈希，安装后提示用户运行 `/hooks`。
 
-DSH 的写入路径为 `~/.dsh/profiles/<profile>/package.json` 与 `node_modules`。安装器把 `proposal-guard` 加入 `dependencies`，把包名加入 `dsh.profile.bundles`，在 `node_modules` 下建立指向安装目录的链接。它先读取 `package.json`，保留其他依赖与字段；写入前备份；失败时删除自己加入的条目与链接。DSH 目前没有可靠的配置热加载接口，安装后提示用户重启 DSH；`doctor` 检查插件入口是否存在、事件名是否与当前 DSH 版本匹配。
+DSH 的写入路径为 `~/.dsh/profiles/<profile>/package.json` 与 `node_modules`。安装器把 `@proposal-assistant/dsh-gate` 以 `link:` 依赖加入 `dependencies`，把包名加入 `dsh.profile.bundles`，在 `node_modules` 下建立指向 `~/.dsh/proposal-guard/plugin` 的 junction。它先读取 `package.json`，保留其他依赖与字段；profile 由 `--profile`、`DSH_PROFILE` 或 `desktop` 决定。DSH 目前没有可靠的配置热加载接口，安装后提示用户重启 DSH。
 
 Windows 路径处理使用 `path.resolve` 与 `pathToFileURL`，命令参数使用数组形式传给 `spawn`，避免手工拼接引号。安装器在包含空格与中文的路径上运行测试；`doctor` 输出实际解析后的绝对路径，便于用户核对。所有写入都记录到 `.proposal-guard/logs/install.log`，包含时间、宿主、路径、动作与结果。
 

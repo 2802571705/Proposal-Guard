@@ -288,11 +288,18 @@ function resume(): void {
 
 switch (command) {
   case 'install': {
-    print(install({ host: hostArg(), project: argv.includes('--project') }));
+    print(
+      install({
+        host: hostArg(),
+        project: argv.includes('--project'),
+        profile: flag('--profile'),
+        register: !argv.includes('--no-register'),
+      }),
+    );
     break;
   }
   case 'uninstall': {
-    print({ removed: uninstall({ host: hostArg(), project: argv.includes('--project') }) });
+    print({ removed: uninstall({ host: hostArg(), project: argv.includes('--project'), profile: flag('--profile') }) });
     break;
   }
   case 'doctor': {
