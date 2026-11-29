@@ -4,9 +4,10 @@ import path from 'node:path';
 import test from 'node:test';
 import YAML from 'yaml';
 import { validateDesign } from '../core/design.js';
+import { Gate } from '../core/gate.js';
 import { Ledger } from '../core/ledger.js';
-import { advance, failToDesign, initialState } from '../core/state.js';
-import { sha256 } from '../core/util.js';
+import { advance, failToDesign, initialState, loadState, saveState } from '../core/state.js';
+import { ensureProjectDirs, normalizeEvent, sha256 } from '../core/util.js';
 import { containsApprovalClaim, isProposalPrompt } from '../core/trigger.js';
 import { makeResult } from '../adapters/hook-output.js';
 
@@ -174,4 +175,30 @@ test('Claude 拒绝输出使用 permissionDecision', () => {
   const payload = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string } };
   assert.equal(payload.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(result.exitCode, 0);
+});
+
+test('暂停后提交与收尾都放行', () => {
+  const root = path.join(scratch, 'paused-gate');
+  fs.rmSync(root, { recursive: true, force: true });
+  const paths = ensureProjectDirs(root);
+  const state = loadState(paths.state);
+  state.failure_stage = state.stage;
+  state.blocked_reason = 'paused';
+  saveState(paths.state, state);
+  const commit = normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: root }, root);
+  assert.equal(new Gate(commit).handle().kind, 'allow');
+  const stop = normalizeEvent('dsh', { kind: 'turn.stop', cwd: root }, root);
+  assert.equal(new Gate(stop).handle().kind, 'allow');
+});
+
+test('未暂停时提交仍被拦截', () => {
+  const root = path.join(scratch, 'idle-gate');
+  fs.rmSync(root, { recursive: true, force: true });
+  const paths = ensureProjectDirs(root);
+  const state = loadState(paths.state);
+  state.blocked_reason = null;
+  saveState(paths.state, state);
+  const commit = normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: root }, root);
+  const decision = new Gate(commit).handle();
+  assert.equal(decision.kind, 'deny');
 });

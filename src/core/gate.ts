@@ -74,6 +74,11 @@ export class Gate {
         return { kind: 'allow' };
       }
       case 'action.before': {
+        // 暂停是文档规定的退出通道（docs/design.md:402），暂停期间直接放行并留痕
+        if (state.blocked_reason === 'paused') {
+          if (this.event.tool_class === 'write') ledger.append('gate.paused.allow', { event: this.event });
+          return { kind: 'allow' };
+        }
         if (this.event.tool_class === 'commit' || (this.event.tool_class === 'exec' && JSON.stringify(this.event.input ?? {}).includes('git commit'))) {
           return this.checkCommit(state, paths.verdicts);
         }
@@ -110,6 +115,7 @@ export class Gate {
         return { kind: 'allow' };
       }
       case 'turn.stop': {
+        if (state.blocked_reason === 'paused') return { kind: 'allow' };
         if (state.stage === 'research' || state.stage === 'design' || state.stage === 'audit' || state.stage === 'review') {
           if (state.stage !== 'design') {
             return {
@@ -121,6 +127,7 @@ export class Gate {
         return { kind: 'allow' };
       }
       case 'commit.before': {
+        if (state.blocked_reason === 'paused') return { kind: 'allow' };
         return this.checkCommit(state, paths.verdicts);
       }
       case 'health.probe': {
