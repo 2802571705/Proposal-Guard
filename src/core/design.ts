@@ -58,6 +58,7 @@ export interface ValidationResult {
   hard_violations: string[];
   soft_violations: string[];
   hash: string;
+  core_only: boolean;
 }
 
 function isForce(value: unknown): value is ForceVector {
@@ -79,8 +80,11 @@ export function validateDesign(file: string): ValidationResult {
   const soft: string[] = [];
 
   if (!pack.design || !Array.isArray(pack.claims) || !Array.isArray(pack.evidence) || !Array.isArray(pack.sources)) {
-    return { ok: false, issues: ['顶层字段 design/sources/claims/evidence 不完整'], hard_violations: [], soft_violations: [], hash };
+    return { ok: false, issues: ['顶层字段 design/sources/claims/evidence 不完整'], hard_violations: [], soft_violations: [], hash, core_only: false };
   }
+
+  const coreOnly = pack.review_contract?.core_only === true;
+  if (!coreOnly) issues.push('review_contract 必须声明 core_only: true');
 
   const evidenceById = new Map(pack.evidence.map((e) => [e.id, e]));
   for (const ev of pack.evidence) {
@@ -167,7 +171,7 @@ export function validateDesign(file: string): ValidationResult {
   }
 
   const ok = issues.length === 0 && hard.length === 0;
-  return { ok, issues, hard_violations: hard, soft_violations: soft, hash };
+  return { ok, issues, hard_violations: hard, soft_violations: soft, hash, core_only: coreOnly };
 }
 
 export function validateDesignText(text: string): ValidationResult {

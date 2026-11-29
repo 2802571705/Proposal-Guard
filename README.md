@@ -122,6 +122,7 @@ Claude Code 只删除命令中包含 `--host claude` 的条目。Codex 调用 `c
 - **跨宿主拦截**：为 Claude Code 与 Codex 注册 `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`Stop` 五类钩子；为 DSH 注册 `tools/pre-execute`、`tools/post-execute`、`agent/turn-stopping` 三个事件。
 - **触发识别**：识别「设计方案」「方案设计」「设计一个」「研究方案」「研究计划」「开题报告」，以及 research proposal、design proposal、proposal design、design a hook、architecture design、system design 等英文表达。
 - **设计包校验**：检查顶层结构、证据快照哈希、上下文哈希、引句偏移、引句是否为上下文子串、一条证据服务的维度数量、两名标注者是否独立。
+- **核心改动约束**：设计包必须声明 `review_contract.core_only: true`；方案只保留完成目标所需的核心改动，不引入防御性测试、冒烟测试或额外门禁。
 - **力度校准**：按关系、模态、范围、时效、数值五个维度比较主张力度与证据上限；两名标注者同时超出上限，或一人超出至少两级，判定为硬违规。
 - **裁决与推进**：生成 `approved`、`limited`、`revise`、`blocked` 四种裁决；`approved` 与 `limited` 之外的裁决回到设计阶段。
 - **证据账本**：把检索、抓取、读取、评审与裁决事件写入 JSONL 哈希链；`verify` 重新计算工作区文件哈希，与账本校验结果一起写入 `verification.json`，账本被改写时退出码为 1。
@@ -169,7 +170,7 @@ Claude Code 只删除命令中包含 `--host claude` 的条目。Codex 调用 `c
 | `evidence` | 证据条目，包含抓取事件编号、快照路径、快照哈希、上下文窗口、上下文哈希与两条标签 |
 | `claims` | 主张条目，包含正文、作者、作者力度、两条标注、逐维度证据、逐维度引句、逐维度担保、可证伪条件与依赖关系 |
 | `artifacts` | 设计产出的文件记录 |
-| `review_contract` | 评审要求，当前要求两份独立评审 |
+| `review_contract` | 评审要求：两份独立评审，并声明 `core_only: true` |
 
 校验规则：
 
@@ -179,6 +180,7 @@ Claude Code 只删除命令中包含 `--host claude` 的条目。Codex 调用 `c
 - 一条证据最多服务两个维度。
 - 两名标注者同时超出证据上限，或一人超出至少两级，判定为硬违规；一人超出上限但幅度为一级，或两人力度相差至少两级，判定为软违规。
 - 硬违规或结构问题存在时，设计包校验不通过。
+- `review_contract` 必须声明 `core_only: true`；方案只保留核心改动，不引入防御性测试、冒烟测试或额外门禁。
 
 完整可运行的设计包样例见 `src/tests/core.test.ts` 中的 `makeFixture`。
 

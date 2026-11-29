@@ -122,6 +122,7 @@ If the request does not match a trigger, run `node dist/cli.js start` manually a
 - **Cross-host interception**: registers `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, and `Stop` for Claude Code and Codex; registers `tools/pre-execute`, `tools/post-execute`, and `agent/turn-stopping` for DSH.
 - **Trigger detection**: matches design proposals, research plans, research proposals, and related phrasing in Chinese and English, including architecture design and system design.
 - **Pack validation**: checks the top-level shape, evidence snapshot hash, context hash, quote offsets, whether each quote is a substring of its context window, how many dimensions one evidence item serves, and whether the two annotators are independent.
+- **Core-only scope**: the pack must declare `review_contract.core_only: true`; proposals keep only the changes required by the goal and add no defensive tests, smoke tests, or extra gates.
 - **Force calibration**: compares claim force against the evidence ceiling on relation, modality, scope, temporality, and numeric. Both annotators over the ceiling, or one annotator at least two levels over, is a hard violation.
 - **Verdicts and transitions**: produces `approved`, `limited`, `revise`, or `blocked`. Any verdict other than `approved` or `limited` returns to design.
 - **Evidence ledger**: appends search, fetch, read, review, and verdict events to a JSONL hash chain. `verify` recomputes workspace file hashes and writes them together with the ledger result to `verification.json`; a rewritten ledger exits with code 1.
@@ -169,7 +170,7 @@ The design pack is `.proposal-guard/design.yaml` and contains these fields:
 | `evidence` | Evidence items with the fetch event id, snapshot path, snapshot hash, context window, context hash, and two labels |
 | `claims` | Claims with text, author, author force, two annotations, per-dimension evidence, per-dimension quotes, per-dimension warrants, a falsifier, and dependencies |
 | `artifacts` | Files produced by the design |
-| `review_contract` | Review requirements; currently two independent reviews |
+| `review_contract` | Review requirements: two independent reviews and `core_only: true` |
 
 Validation rules:
 
@@ -179,6 +180,7 @@ Validation rules:
 - One evidence item serves at most two dimensions.
 - Both annotators over the evidence ceiling, or one annotator at least two levels over, is a hard violation. One annotator one level over, or a gap of at least two levels between annotators, is a soft violation.
 - Any hard violation or structural issue fails validation.
+- `review_contract` must declare `core_only: true`; the proposal stays on the core path and adds no defensive tests, smoke tests, or extra gates.
 
 A complete runnable example lives in `makeFixture` in `src/tests/core.test.ts`.
 

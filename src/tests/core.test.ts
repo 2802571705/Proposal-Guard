@@ -80,7 +80,7 @@ function makeFixture(root: string) {
       depends_on: [],
     }],
     artifacts: [],
-    review_contract: { required_reviews: 2 },
+    review_contract: { required_reviews: 2, core_only: true },
   };
 }
 
@@ -97,6 +97,17 @@ test('设计包通过双标注与逐轴校验', () => {
   const result = validateDesign(writePack(root, pack));
   assert.equal(result.ok, true, result.issues.join('; '));
   assert.equal(result.hard_violations.length, 0);
+});
+
+test('review_contract 缺少 core_only 时校验失败', () => {
+  const root = path.join(scratch, 'missing-core-only');
+  fs.rmSync(root, { recursive: true, force: true });
+  const pack = makeFixture(root);
+  delete (pack.review_contract as Record<string, unknown>).core_only;
+  const result = validateDesign(writePack(root, pack));
+  assert.equal(result.ok, false);
+  assert.equal(result.core_only, false);
+  assert.ok(result.issues.some((issue) => issue.includes('core_only')), result.issues.join('; '));
 });
 
 test('引句不是上下文子串时校验失败', () => {

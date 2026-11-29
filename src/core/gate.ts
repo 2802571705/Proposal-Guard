@@ -20,6 +20,7 @@ const INSTRUCTIONS = [
   '3. 把设计写成结构化设计包：主张、五轴力度、证据、担保、反驳条件、派生工件。',
   '4. 每个关键主张至少两条独立全文标注，再由两名冷会话评审；评审不通过就回到设计，不得直接给出最终方案。',
   '5. 只有 verdict 为 approved 或 limited 才能提交；limited 必须写明未验证的宿主或未完成的对账项。',
+  '6. 方案只包含完成目标所需的核心改动，不引入防御性测试、冒烟测试、额外门禁、兼容分支或兜底逻辑。',
 ].join('\n');
 
 function verdictFile(cwd: string, hash: string): string {

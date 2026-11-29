@@ -206,6 +206,7 @@ function verdict(): void {
     { id: 'R1', passed: design.ok, detail: design.ok ? '设计包校验通过' : design.issues.join('; ') },
     { id: 'R6', passed: reviewers.length >= 2, detail: `评审记录 ${reviewers.length} 份` },
     { id: 'R9', passed: fs.existsSync(state.design_path ?? ''), detail: '设计正文存在' },
+    { id: 'R10', passed: design.core_only, detail: design.core_only ? '核心改动约束已声明' : 'review_contract 缺少 core_only: true' },
   ];
   const allowed = checks.every((c) => c.passed);
   const status: Verdict['status'] = allowed ? requested : 'revise';
