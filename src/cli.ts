@@ -52,46 +52,92 @@ function status(): void {
   print({ state, ledger: { ...ledger.verify(), records: ledger.records().length }, health: loadHealth(paths.health) });
 }
 
+function runHook(host: Host, payload: Record<string, unknown>): Record<string, unknown> {
+  const stdout = execFileSync(process.execPath, [hookPath(), '--host', host], {
+    input: JSON.stringify(payload),
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  const parsed = JSON.parse(stdout) as Record<string, unknown>;
+  if (!parsed || typeof parsed !== 'object') throw new Error('hook 输出不是对象');
+  return parsed;
+}
+
+function deniedBy(host: Host, output: Record<string, unknown>): boolean {
+  if (host === 'claude') {
+    const specific = output.hookSpecificOutput as { permissionDecision?: string } | undefined;
+    return specific?.permissionDecision === 'deny';
+  }
+  return output.decision === 'block';
+}
+
 function doctor(): void {
   const paths = ensureProjectDirs(process.cwd());
+  const state = loadState(paths.state);
   const hosts: Host[] = hostArg() === 'all' ? ['claude', 'codex', 'dsh'] : [hostArg() as Host];
   const results: Array<Record<string, unknown>> = [];
   for (const host of hosts) {
     const nonce = uuid();
     const sessionId = `doctor-${nonce}`;
-    const payload = {
-      hook_event_name: 'SessionStart',
-      session_id: sessionId,
-      turn_id: `${sessionId}:0`,
-      cwd: process.cwd(),
-      nonce,
-      install_hash: sha256(fs.readFileSync(hookPath())),
-    };
-    try {
-      const stdout = execFileSync(process.execPath, [hookPath(), '--host', host], {
-        input: JSON.stringify(payload),
-        encoding: 'utf8',
-        timeout: 15_000,
-      });
-      const parsed = JSON.parse(stdout) as Record<string, unknown>;
-      if (!parsed || typeof parsed !== 'object') throw new Error('hook 输出不是对象');
-      const health = loadHealth(paths.health);
-      health.hosts[host] = {
-        ...health.hosts[host],
-        capability_verified: true,
+    const installHash = sha256(fs.readFileSync(hookPath()));
+    const probeDir = path.join(paths.guard, 'probe', nonce);
+    const probeFile = path.join(probeDir, '.proposal-guard', 'designs', 'probe.md');
+    fs.mkdirSync(path.dirname(probeFile), { recursive: true });
+    // 探针工程自带已探测的 health，才能走到「idle 阶段拒绝写入」这一层
+    const probeHealth: Record<string, Record<string, unknown>> = {};
+    for (const name of ['claude', 'codex', 'dsh']) {
+      probeHealth[name] = {
+        host: name,
         hook_verified: true,
+        capability_verified: true,
+        blocking_verified: true,
         session_id: sessionId,
-        install_hash: payload.install_hash,
+        install_hash: installHash,
         nonce,
         probed_at: now(),
       };
-      writeJson(paths.health, health);
-      results.push({ host, ok: true, output: parsed });
+    }
+    writeJson(path.join(probeDir, '.proposal-guard', 'health.json'), { version: 1, hosts: probeHealth });
+    try {
+      const capability = runHook(host, {
+        hook_event_name: 'SessionStart',
+        session_id: sessionId,
+        turn_id: `${sessionId}:0`,
+        cwd: probeDir,
+        nonce,
+        install_hash: installHash,
+      });
+      // 真实阻断探针：隔离目录里写一个设计目标，必须被拒绝且文件不落地
+      const blocking = runHook(host, {
+        hook_event_name: 'PreToolUse',
+        session_id: sessionId,
+        turn_id: `${sessionId}:1`,
+        cwd: probeDir,
+        tool_name: 'Write',
+        tool_input: { file_path: probeFile, content: 'probe' },
+        nonce,
+        install_hash: installHash,
+      });
+      const denied = deniedBy(host, blocking);
+      const blocked = denied && !fs.existsSync(probeFile);
+      markProbe(paths.health, host, sessionId, nonce, installHash, blocked);
+      results.push({
+        host,
+        ok: true,
+        capability,
+        blocking: { blocked, denied, file_created: fs.existsSync(probeFile) },
+      });
     } catch (error) {
       results.push({ host, ok: false, error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      fs.rmSync(probeDir, { recursive: true, force: true });
     }
   }
-  print({ results, note: 'capability_verified 只证明命令可执行；blocking_verified 需要安装后在真实宿主中验证。' });
+  print({
+    results,
+    state: { stage: state.stage, paused: state.blocked_reason === 'paused' },
+    note: 'blocking_verified 表示探针写入被拒绝且文件未生成；门禁暂停期间阻断不会生效。',
+  });
 }
 
 function start(): void {
