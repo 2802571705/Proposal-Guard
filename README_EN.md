@@ -34,6 +34,6 @@ Uninstall with the same host and scope flags. The installer keeps configurations
 3. Use `verdict` to record the design decision. For implementation, stage the intended code after implementing, run `verify --final`, then reconcile the actual commit receipt.
 4. Use `review-report` to export original materials, assessments and dispositions as JSON. Use `archive` for a completed or cancelled proposal.
 
-Ordinary turns and unrelated commits follow the host's normal flow. Design approval, Git delivery and observed host enforcement have separate results. The five axes support diagnosis. Source quality, actual reviewer isolation and statistical calibration require external evidence.
+Ordinary turns and unrelated commits follow the host's normal flow. Design approval, Git delivery and observed host enforcement have separate results. If the DSH plugin cannot read its configuration or start its hook process, it records a diagnostic and lets the current call proceed, so that tool call is not checked by the gate. The five axes support diagnosis. Source quality, actual reviewer isolation and statistical calibration require external evidence.
 
 [Workflow and CLI](docs/workflow.md) · [Agent Skill](skills/proposal-guard/SKILL.md) · [Changelog](CHANGELOG.md) · [Design status](docs/design.md) · [中文](README.md) · [MIT](LICENSE)

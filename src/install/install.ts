@@ -290,7 +290,7 @@ function writeCodexPlugin(root: string, ownership: CodexOwnership, changes: Chan
       displayName: 'Proposal Guard（提案门禁）',
       shortDescription: '设计提案前先检索、成包、评审、裁决。',
       longDescription:
-        'Proposal Guard 在本地运行：设计任何方案前强制完成开源检索、nature-skills 调用、结构化设计包与两名冷会话评审，提交前核对设计哈希与裁决。',
+        'Proposal Guard 在本地运行：按设计不确定性保存并核对证据，形成结构化设计包，由两名独立会话评审，裁决后实施并在提交前核对设计哈希与 Git 树。',
       developerName: 'Proposal Guard',
       category: 'Productivity',
       capabilities: ['Local', 'Guardrail'],

@@ -49,7 +49,7 @@ Hook enforcement is opt-in by host session and proposal turn. Keep the ID return
 | `search`、`skill` | 可选过程说明和材料引用 / Optional process description and material references |
 | `upstream_artifacts` | `[{artifact, fetch_event_id, relevance}]` |
 
-本地研究可引用项目源码、测试或接口材料。对比或文献任务须说明已有工作的相似点、相关性及限制。过程状态为 `observed`、`material_verified`、`declared` 或 `unavailable`。可以复用 [research-idea-review](https://github.com/saideao/research-idea-review) 检索及提取全文，用 `evidence import --upstream-artifact <文件名>` 登记上游工件。支持 `01_plan.json`、`04_fulltext.json`、`05_reviews.json`、`06_landscape.json`、`09_meta_reviews.json`、`10_chair.json`。
+本地研究可引用项目源码、测试或接口材料。对比或文献任务须说明已有工作的相似点、相关性及限制。过程状态为 `observed`、`artifact_verified`、`declared` 或 `unavailable`。`observed` 表示宿主确实执行过检索或技能调用，`artifact_verified` 表示保存的材料哈希与声明过程类型一致，二者不能互相替代。可以复用 [research-idea-review](https://github.com/saideao/research-idea-review) 检索及提取全文，用 `evidence import --upstream-artifact <文件名>` 登记上游工件。支持 `01_plan.json`、`04_fulltext.json`、`05_reviews.json`、`06_landscape.json`、`09_meta_reviews.json`、`10_chair.json`。
 
 每次抓取或导入最多 5 MiB UTF-8 文本。用 `--source-kind` 区分来源类型，例如 `source_code`、`official_documentation`、`empirical_paper`。用 `--material-kind` 标注 `full_text`、`abstract`、`code`、`api_documentation` 或 `web_page`。可用 `--work-id`、`--source-version` 固定工作实体与版本，用 `--derived-from-work-id` 记录来源继承。PDF 转文本可登记 `--original-sha256` 和 `--original-pages`。过程材料可标注 `--process-kind search|skill`。区分检索取得和声明导入。识别相同字节、同一工作及部分常见重定向，来源相关性由评审判断。
 
@@ -80,7 +80,7 @@ Hook enforcement is opt-in by host session and proposal turn. Keep the ID return
 - `doctor --host <host> --probe` 输出一次写入目标。在真实会话用原生编辑工具尝试写入，观察 Proposal Guard 拒绝后运行 `doctor --host <host> --confirm <nonce>`。收据记录所用宿主、会话、工具路径和安装指纹，有效期 24 小时。
 - 安装和卸载保留归属不明或被修改的配置。卸载时使用原安装范围参数。备份权限采用平台支持的本地文件权限。
 - Hook 只约束显式绑定轮次和宿主实际交付的工具事件。CLI、其他进程及未覆盖事件可能需要人工核对。设计评审与探针均处在同一用户边界，术语、身份和来源质量需要可追溯材料支持。
-- DSH 插件通过宿主事件取得轮次。配置文件或 Hook 进程不可用时，插件记录诊断并交由宿主继续处理，相关调用缺少该次提案检查。正常返回的拒绝或确认裁决仍照常执行。使用源码链接时可用 `PROPOSAL_GUARD_DSH_CONFIG` 指向实际安装配置。
+- DSH 插件通过宿主事件取得轮次。配置文件或 Hook 进程不可用时，插件记录诊断并交由宿主继续处理，相关调用缺少该次提案检查。正常返回的拒绝或确认裁决仍照常执行。使用源码链接时可用 `PROPOSAL_GUARD_DSH_CONFIG` 指向实际安装配置。插件在每次工具调用时启动一次子进程，未做常驻进程复用；需要评估性能时按实际延迟测量。
 - 状态包含可重建的审核和交付结果。写入进程异常中止若留下锁文件，核对锁中 PID 已退出后清理对应锁，再用 `recover` 核对。0.2.0 单提案状态保留作历史，使用 `start` 创建 0.3 提案并重新登记需要的材料。
 
 [Codex Hooks](https://learn.chatgpt.com/docs/hooks) · [Claude Code Hooks](https://code.claude.com/docs/en/hooks) · [DSH 上游桥接](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/hooks-codex/src/index.ts)

@@ -8,7 +8,7 @@ import { now, projectPaths, proposalPaths, readJsonIfExists, uuid, withLock, wri
 type Paths = ReturnType<typeof projectPaths>;
 type Binding = {
   proposal_id: string; active: boolean; pending?: boolean; turn_id?: string; seen?: string[];
-  continuation_reason?: string; continued?: boolean;
+  continued?: boolean;
 };
 type Sessions = Record<string, Binding>;
 

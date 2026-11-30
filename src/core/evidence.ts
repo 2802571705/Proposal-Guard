@@ -434,7 +434,7 @@ function workKeys(data: Record<string, unknown>): string[] {
   return [...new Set(keys)];
 }
 
-type ResearchProcessStatus = 'observed' | 'material_verified' | 'declared' | 'unavailable';
+type ResearchProcessStatus = 'observed' | 'artifact_verified' | 'declared' | 'unavailable';
 
 export function researchProcessStatus(
   records: LedgerRecord[], input: unknown, verifiedMaterials: ReadonlySet<string>,
@@ -447,7 +447,7 @@ export function researchProcessStatus(
       const data = object(record.payload);
       return (record.kind === 'evidence.fetch' || record.kind === 'evidence.import') && data.fetch_event_id === material
         && (data.process_kind === kind || (kind === 'search' && data.upstream_artifact === '01_plan.json'));
-    })) return 'material_verified';
+    })) return 'artifact_verified';
     if (records.some((record) => {
       const event = object(object(record.payload).event);
       return record.kind === 'action.after' && event.tool_class === kind && event.success === true

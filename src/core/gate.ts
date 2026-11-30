@@ -63,10 +63,6 @@ export class Gate {
       let binding = loadBinding(project, host, session);
       if (kind !== 'prompt.submit' && scoped?.proposal_id !== binding?.proposal_id) return { kind: 'allow' };
       if (kind === 'prompt.submit') {
-        if (prompt && binding?.continuation_reason === prompt) {
-          setBinding(project, host, session, { ...binding, active: true, turn_id: turn, continued: true, seen: [] });
-          return { kind: 'allow' };
-        }
         if (!activation) {
           if (binding?.active && binding.pending) {
             setBinding(project, host, session, { ...binding, active: true, pending: false, turn_id: turn, seen: [] });
@@ -87,7 +83,10 @@ export class Gate {
               : createProposal(project, activation[1]?.toLowerCase() === 'implementation' ? 'implementation' : 'design')
             : getProposal(project, activation[2] ?? binding?.proposal_id);
           if (!isActive(state)) return { kind: 'context', text: `提案已结束：${state.stage}` };
-          setBinding(project, host, session, { proposal_id: state.proposal_id!, active: true, turn_id: turn });
+          const continuing = /^proposal-guard:\\s*continue$/i.test(prompt);
+          setBinding(project, host, session, {
+            proposal_id: state.proposal_id!, active: true, turn_id: turn, continued: continuing,
+          });
           return { kind: 'context', text: instructions(paths, state) };
         } catch (error) {
           return { kind: 'context', text: error instanceof Error ? error.message : String(error) };
@@ -110,7 +109,6 @@ export class Gate {
         if (event.stop_hook_active || binding.continued) {
           return { kind: 'incomplete', reason, next_action: '下一个提案轮次使用 proposal-guard: continue。' };
         }
-        setBinding(project, host, session, { ...binding, continuation_reason: reason });
         return { kind: 'stop', reason };
       }
       if (kind === 'action.before' || kind === 'commit.before') {

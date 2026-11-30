@@ -34,6 +34,6 @@ node dist/cli.js install --host claude
 3. 用 `verdict` 记录设计裁决。纯设计到此完成。实施提案在实现后暂存文件，运行 `verify --final`，再从实际 Git 提交收取并核对提交凭证。
 4. 用 `review-report` 导出含原始材料、评审意见和处置的 JSON。对已取消或完成的提案可运行 `archive`。
 
-普通会话和普通提交保持原工作流。设计裁决、Git 交付和宿主探针分别报告。Doctor 只验证实际观察到的宿主写入路径。五轴用于识别主张扩张风险，来源可靠性、评审者信息隔离和统计校准需要外部证据。
+普通会话和普通提交保持原工作流。设计裁决、Git 交付和宿主探针分别报告。Doctor 只验证实际观察到的宿主写入路径。DSH 插件的配置或 Hook 进程不可用时会记录诊断并放行当前调用，该次工具调用不受门禁检查。五轴用于识别主张扩张风险，来源可靠性、评审者信息隔离和统计校准需要外部证据。
 
 [工作流与 CLI](docs/workflow.md) · [Agent Skill](skills/proposal-guard/SKILL.md) · [更新记录](CHANGELOG.md) · [目标设计与实现状态](docs/design.md) · [English](README_EN.md) · [MIT](LICENSE)
