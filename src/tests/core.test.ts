@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import YAML from 'yaml';
 import { validateDesign } from '../core/design.js';
+import { evidenceCommand, saveEvidence } from '../core/evidence.js';
 import { Gate } from '../core/gate.js';
 import { Ledger } from '../core/ledger.js';
 import { advance, failToDesign, initialState, loadState, saveState } from '../core/state.js';
@@ -12,6 +13,7 @@ import { containsApprovalClaim, isDesignTarget, isProposalPrompt } from '../core
 import { makeResult, mapClaudeEvent } from '../adapters/hook-output.js';
 
 const scratch = path.resolve(process.cwd(), '.scratch', 'tests');
+const proposalId = 'test-proposal';
 
 function force(value = 1) {
   return { relation: value, modality: value, scope: value, temporality: value, numeric: value };
@@ -26,9 +28,19 @@ function makeFixture(root: string) {
     'Claude Code 支持 PostToolUse 事件。',
     'Claude Code 支持 Stop 事件。',
   ].join('');
-  const snapshotPath = path.join(root, 'snapshot.txt');
-  fs.writeFileSync(snapshotPath, snapshot);
-  const snapshotHash = sha256(snapshot);
+  const { source } = saveEvidence(root, proposalId, {
+    method: 'import', bytes: Buffer.from(snapshot), url: 'https://example.com', content_type: 'text/plain',
+  });
+  const read = (annotator: string) => {
+    const response = evidenceCommand(root, proposalId, [
+      'read', '--fetch-id', source.fetch_event_id, '--reader-id', annotator, '--session-id', `session-${annotator}`,
+    ]) as { content: string; event: { payload: { read_event_id: string; read_end: number } } };
+    assert.equal(response.content, snapshot);
+    assert.equal(response.event.payload.read_end, Buffer.byteLength(snapshot));
+    return response.event.payload.read_event_id;
+  };
+  const aliceRead = read('alice');
+  const bobRead = read('bob');
   const windows = {
     E1: snapshot.slice(0, snapshot.indexOf('Claude Code 支持 PreToolUse')),
     E2: snapshot.slice(snapshot.indexOf('Claude Code 支持 PreToolUse'), snapshot.indexOf('Claude Code 支持 Stop')),
@@ -36,15 +48,13 @@ function makeFixture(root: string) {
   };
   const evidence = Object.entries(windows).map(([id, window]) => ({
     id,
-    title: `证据 ${id}`,
-    fetch_event_id: `fetch-${id}`,
-    snapshot_path: snapshotPath,
-    snapshot_hash: snapshotHash,
+    source_id: source.id,
+    fetch_event_id: source.fetch_event_id,
     context_window: window,
     context_hash: sha256(window),
     labels: [
-      { annotator: 'alice', read_event_id: `read-${id}-a`, force_by_axis: force() },
-      { annotator: 'bob', read_event_id: `read-${id}-b`, force_by_axis: force() },
+      { annotator: 'alice', read_event_id: aliceRead, force_by_axis: force() },
+      { annotator: 'bob', read_event_id: bobRead, force_by_axis: force() },
     ],
   }));
   const quote = (evidenceId: string, text: string) => {
@@ -55,7 +65,7 @@ function makeFixture(root: string) {
   };
   return {
     design: { title: '测试设计', version: '1', problem: 'p', method: 'm', scope: 's', non_goals: [] },
-    sources: [{ id: 'S1', url: 'https://example.com' }],
+    sources: [source],
     evidence,
     claims: [{
       id: 'C1',
@@ -63,8 +73,8 @@ function makeFixture(root: string) {
       author: 'author',
       author_force: force(),
       annotations: [
-        { annotator: 'alice', read_event_ids: ['read-E1-a', 'read-E2-a'], force_by_axis: force() },
-        { annotator: 'bob', read_event_ids: ['read-E1-b', 'read-E2-b'], force_by_axis: force() },
+        { annotator: 'alice', read_event_ids: [aliceRead], force_by_axis: force() },
+        { annotator: 'bob', read_event_ids: [bobRead], force_by_axis: force() },
       ],
       evidence_by_axis: { relation: ['E1'], modality: ['E1'], scope: ['E2'], temporality: ['E2'], numeric: ['E3'] },
       axis_quotes: {
@@ -84,17 +94,17 @@ function makeFixture(root: string) {
   };
 }
 
-function writePack(root: string, pack: unknown): string {
+function validatePack(root: string, pack: unknown) {
   const file = path.join(root, 'design.yaml');
   fs.writeFileSync(file, YAML.stringify(pack));
-  return file;
+  return validateDesign(file, { root, proposalId });
 }
 
 test('设计包通过双标注与逐轴校验', () => {
   const root = path.join(scratch, 'valid');
   fs.rmSync(root, { recursive: true, force: true });
   const pack = makeFixture(root);
-  const result = validateDesign(writePack(root, pack));
+  const result = validatePack(root, pack);
   assert.equal(result.ok, true, result.issues.join('; '));
   assert.equal(result.hard_violations.length, 0);
 });
@@ -104,7 +114,7 @@ test('review_contract 缺少 core_only 时校验失败', () => {
   fs.rmSync(root, { recursive: true, force: true });
   const pack = makeFixture(root);
   delete (pack.review_contract as Record<string, unknown>).core_only;
-  const result = validateDesign(writePack(root, pack));
+  const result = validatePack(root, pack);
   assert.equal(result.ok, false);
   assert.equal(result.core_only, false);
   assert.ok(result.issues.some((issue) => issue.includes('core_only')), result.issues.join('; '));
@@ -115,9 +125,37 @@ test('引句不是上下文子串时校验失败', () => {
   fs.rmSync(root, { recursive: true, force: true });
   const pack = makeFixture(root);
   pack.claims[0]!.axis_quotes.relation.quote = 'Claude Code 不支持';
-  const result = validateDesign(writePack(root, pack));
+  const result = validatePack(root, pack);
   assert.equal(result.ok, false);
   assert.ok(result.issues.some((issue) => issue.includes('子串')), result.issues.join('; '));
+});
+
+test('哈希正确的伪造上下文不能通过证据校验', () => {
+  const root = path.join(scratch, 'forged-context');
+  const pack = makeFixture(root);
+  const evidence = pack.evidence[0]!;
+  evidence.context_window = '伪造上下文';
+  evidence.context_hash = sha256(evidence.context_window);
+  const result = validatePack(root, pack);
+  assert.equal(result.ok, false);
+  assert.ok(result.issues.some((issue) => issue.includes('快照截取')));
+});
+
+test('力度分歧暂停设计校验', () => {
+  const root = path.join(scratch, 'soft-force');
+  const pack = makeFixture(root);
+  pack.claims[0]!.annotations[0]!.force_by_axis.relation = 2;
+  const result = validatePack(root, pack);
+  assert.equal(result.status, 'needs_review');
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.soft_violations, ['C1/relation']);
+});
+
+test('错误的 YAML 字段类型返回校验结果', () => {
+  const root = path.join(scratch, 'malformed-design');
+  const pack = makeFixture(root);
+  pack.evidence[0]!.labels = {} as typeof pack.evidence[number]['labels'];
+  assert.equal(validatePack(root, pack).ok, false);
 });
 
 test('同一证据服务超过两个轴时校验失败', () => {
@@ -135,7 +173,7 @@ test('同一证据服务超过两个轴时校验失败', () => {
       quote_end: evidence.context_window.length,
     };
   }
-  const result = validateDesign(writePack(root, pack));
+  const result = validatePack(root, pack);
   assert.equal(result.ok, false);
   assert.ok(result.issues.some((issue) => issue.includes('超过两个')), result.issues.join('; '));
 });

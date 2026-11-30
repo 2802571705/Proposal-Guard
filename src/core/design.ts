@@ -1,8 +1,10 @@
+import { isUtf8 } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import type { Axis, ForceVector } from '../types.js';
 import { AXES } from '../types.js';
+import { evidenceRecords, object, snapshotBytes, snapshotsById, type EvidenceSource } from './evidence.js';
 import { sha256 } from './util.js';
 
 export interface EvidenceLabel {
@@ -13,11 +15,10 @@ export interface EvidenceLabel {
 
 export interface Evidence {
   id: string;
-  title: string;
-  url?: string;
+  source_id: string;
   fetch_event_id: string;
-  snapshot_path: string;
-  snapshot_hash: string;
+  context_start?: number;
+  context_end?: number;
   context_window: string;
   context_hash: string;
   labels: EvidenceLabel[];
@@ -36,7 +37,7 @@ export interface Claim {
   author_force: ForceVector;
   annotations: ClaimAnnotation[];
   evidence_by_axis: Record<Axis, string[]>;
-  axis_quotes: Record<Axis, { evidence_id: string; quote: string; quote_start: number; quote_end: number }>;
+  axis_quotes: Partial<Record<Axis, { evidence_id: string; quote: string; quote_start: number; quote_end: number }>>;
   warrant_by_axis: Record<Axis, string>;
   falsifier: string;
   load_bearing: boolean;
@@ -45,7 +46,7 @@ export interface Claim {
 
 export interface DesignPack {
   design: { title: string; version: string; problem: string; method: string; scope: string; non_goals: string[] };
-  sources: Array<Record<string, unknown>>;
+  sources: EvidenceSource[];
   claims: Claim[];
   evidence: Evidence[];
   artifacts: Array<Record<string, unknown>>;
@@ -53,6 +54,7 @@ export interface DesignPack {
 }
 
 export interface ValidationResult {
+  status: 'pass' | 'needs_review' | 'reject';
   ok: boolean;
   issues: string[];
   hard_violations: string[];
@@ -61,122 +63,312 @@ export interface ValidationResult {
   core_only: boolean;
 }
 
+interface ValidationOptions {
+  root?: string;
+  proposalId?: string;
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isId(value: unknown): value is string {
+  return isText(value) && value === value.trim();
+}
+
+function ids(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every(isId) && new Set(value).size === value.length ? value : undefined;
+}
+
 function isForce(value: unknown): value is ForceVector {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return AXES.every((axis) => typeof v[axis] === 'number' && Number.isInteger(v[axis]) && v[axis] >= 0 && v[axis] <= 3);
+  const fields = object(value);
+  return Object.keys(fields).length === AXES.length && AXES.every((axis) => {
+    const level = fields[axis];
+    return typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= 3;
+  });
+}
+
+function isSpan(start: unknown, end: unknown, length: number): boolean {
+  return typeof start === 'number' && typeof end === 'number'
+    && Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start && end <= length;
+}
+
+function isExcerpt(evidence: Record<string, unknown>, snapshot: Buffer, excerpt: string): boolean {
+  const bytes = Buffer.from(excerpt);
+  if (bytes.toString('utf8') !== excerpt) return false;
+  const { context_start: start, context_end: end } = evidence;
+  if (start !== undefined || end !== undefined) {
+    return isSpan(start, end, snapshot.length) && snapshot.subarray(start as number, end as number).equals(bytes);
+  }
+  const first = snapshot.indexOf(bytes);
+  return first >= 0 && first === snapshot.lastIndexOf(bytes);
+}
+
+function indexRows(rows: unknown[], kind: string, issues: string[]): Map<string, Record<string, unknown>> {
+  const entries = new Map<string, Record<string, unknown>>();
+  for (const [index, value] of rows.entries()) {
+    const row = object(value);
+    if (!isId(row.id)) issues.push(`${kind}[${index}] 缺少有效 ID`);
+    else if (entries.has(row.id)) issues.push(`${kind} ID 重复：${row.id}`);
+    else entries.set(row.id, row);
+  }
+  return entries;
 }
 
 export function loadDesign(file: string): { pack: DesignPack; raw: string; hash: string } {
-  const raw = fs.readFileSync(file, 'utf8');
-  const pack = YAML.parse(raw) as DesignPack;
-  return { pack, raw, hash: sha256(raw) };
+  const bytes = fs.readFileSync(file);
+  if (!isUtf8(bytes)) throw new Error('设计包必须使用 UTF-8 编码');
+  const raw = bytes.toString('utf8');
+  return { pack: YAML.parse(raw) as DesignPack, raw, hash: sha256(bytes) };
 }
 
-export function validateDesign(file: string): ValidationResult {
-  const { pack, raw, hash } = loadDesign(file);
+function verifyGraph(graph: Map<string, string[]>, issues: string[]): void {
+  const parents = new Map<string, string[]>();
+  const incoming = new Map<string, number>();
+  for (const [id, deps] of graph) {
+    const knownDeps = deps.filter((dep) => graph.has(dep));
+    incoming.set(id, knownDeps.length);
+    for (const dependency of knownDeps) {
+      const dependents = parents.get(dependency) ?? [];
+      dependents.push(id);
+      parents.set(dependency, dependents);
+    }
+  }
+  const pending = [...incoming].filter(([, count]) => count === 0).map(([id]) => id);
+  for (let index = 0; index < pending.length; index += 1) {
+    const id = pending[index]!;
+    for (const dependent of parents.get(id) ?? []) {
+      const count = incoming.get(dependent)! - 1;
+      incoming.set(dependent, count);
+      if (count === 0) pending.push(dependent);
+    }
+  }
+  if (pending.length !== graph.size) issues.push('主张或工件依赖关系存在循环');
+}
+
+function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): ValidationResult {
   const issues: string[] = [];
   const hard: string[] = [];
   const soft: string[] = [];
+  let coreOnly = false;
+  const hash = sha256(bytes);
+  const result = (): ValidationResult => {
+    const status = issues.length || hard.length ? 'reject' : soft.length ? 'needs_review' : 'pass';
+    return { status, ok: status === 'pass', issues, hard_violations: hard, soft_violations: soft, hash, core_only: coreOnly };
+  };
 
-  if (!pack.design || !Array.isArray(pack.claims) || !Array.isArray(pack.evidence) || !Array.isArray(pack.sources)) {
-    return { ok: false, issues: ['顶层字段 design/sources/claims/evidence 不完整'], hard_violations: [], soft_violations: [], hash, core_only: false };
+  let pack: Record<string, unknown>;
+  try {
+    if (!isUtf8(bytes)) throw new Error('设计包必须使用 UTF-8 编码');
+    pack = object(YAML.parse(bytes.toString('utf8')));
+  } catch (error) {
+    issues.push(`设计包无法解析：${error instanceof Error ? error.message : String(error)}`);
+    return result();
+  }
+  const design = object(pack.design);
+  if (!['title', 'version', 'problem', 'method', 'scope'].every((field) => isText(design[field]))
+    || !Array.isArray(design.non_goals) || !design.non_goals.every(isText)) {
+    issues.push('design 必须声明 title、version、problem、method、scope 和 non_goals');
+  }
+  coreOnly = object(pack.review_contract).core_only === true;
+  if (!coreOnly) issues.push('review_contract 必须声明 core_only: true');
+  if (!Array.isArray(pack.claims) || !pack.claims.length || !Array.isArray(pack.evidence)
+    || !Array.isArray(pack.sources) || !Array.isArray(pack.artifacts)) {
+    issues.push('顶层必须提供 sources、claims、evidence 和 artifacts，且至少有一条主张');
+    return result();
   }
 
-  const coreOnly = pack.review_contract?.core_only === true;
-  if (!coreOnly) issues.push('review_contract 必须声明 core_only: true');
-
-  const evidenceById = new Map(pack.evidence.map((e) => [e.id, e]));
-  for (const ev of pack.evidence) {
-    if (!ev.fetch_event_id) issues.push(`证据 ${ev.id} 缺少 fetch_event_id`);
-    if (!ev.context_window || ev.context_window.length > 2000) issues.push(`证据 ${ev.id} 上下文窗口为空或超过 2000 字符`);
-    if (sha256(ev.context_window ?? '') !== ev.context_hash) issues.push(`证据 ${ev.id} context_hash 不匹配`);
-    if (!ev.snapshot_path || !fs.existsSync(ev.snapshot_path)) {
-      issues.push(`证据 ${ev.id} 快照不存在`);
-    } else if (sha256(fs.readFileSync(ev.snapshot_path)) !== ev.snapshot_hash) {
-      issues.push(`证据 ${ev.id} 快照哈希不匹配`);
+  const sourceRows = indexRows(pack.sources, '来源', issues);
+  const evidenceRows = indexRows(pack.evidence, '证据', issues);
+  const claims = indexRows(pack.claims, '主张', issues);
+  const artifacts = indexRows(pack.artifacts, '工件', issues);
+  const verifiedSources = new Map<string, { bytes: Buffer; fetchId: string; hash: string }>();
+  const labelsByEvidence = new Map<string, Map<string, EvidenceLabel>>();
+  const reads = new Map<unknown, Record<string, unknown>>();
+  try {
+    const records = evidenceRecords(root, proposalId);
+    const snapshots = snapshotsById(records);
+    for (const record of records) {
+      if (record.kind !== 'evidence.read') continue;
+      const read = object(record.payload);
+      if (!isId(read.read_event_id)) continue;
+      if (reads.has(read.read_event_id)) issues.push(`读取事件 ID 重复：${read.read_event_id}`);
+      reads.set(read.read_event_id, { ...read, seq: record.seq });
     }
-    if (!Array.isArray(ev.labels) || ev.labels.length !== 2) issues.push(`证据 ${ev.id} 必须恰好两条标签`);
-    for (const label of ev.labels ?? []) {
-      if (!label.read_event_id) issues.push(`证据 ${ev.id} 标签缺少 read_event_id`);
-      if (!isForce(label.force_by_axis)) issues.push(`证据 ${ev.id} 标签力度格式错误`);
+    for (const [id, source] of sourceRows) {
+      const record = snapshots.get(source.fetch_event_id);
+      const data = object(record?.payload);
+      if (!record || !isId(source.fetch_event_id) || !isId(source.snapshot_hash)
+        || !['id', 'url', 'snapshot_path', 'snapshot_hash', 'content_type'].every((key) => source[key] === data[key])) {
+        issues.push(`来源 ${id} 的元数据与本提案抓取或导入事件不一致`);
+        continue;
+      }
+      try {
+        verifiedSources.set(id, { bytes: snapshotBytes(root, record), fetchId: source.fetch_event_id, hash: source.snapshot_hash });
+      } catch (error) {
+        issues.push(`来源 ${id} 无法核对快照：${error instanceof Error ? error.message : String(error)}`);
+      }
     }
+    for (const [id, ev] of evidenceRows) {
+      const source = isId(ev.source_id) ? verifiedSources.get(ev.source_id) : undefined;
+      const fetch = snapshots.get(ev.fetch_event_id);
+      if (!source || source.fetchId !== ev.fetch_event_id || !fetch) {
+        issues.push(`证据 ${id} 必须关联同一个已验证来源和抓取或导入事件`);
+        continue;
+      }
+      if (!isText(ev.context_window) || ev.context_window.length > 2000
+        || sha256(ev.context_window) !== ev.context_hash || !isExcerpt(ev, source.bytes, ev.context_window)) {
+        issues.push(`证据 ${id} 的上下文必须与快照截取和 context_hash 一致，且为 1–2000 字符`);
+      }
+      const labels = Array.isArray(ev.labels) ? ev.labels.map(object) : [];
+      const accepted = new Map<string, EvidenceLabel>();
+      const sessions = new Set<string>();
+      if (labels.length !== 2) issues.push(`证据 ${id} 必须恰好两条标签`);
+      for (const label of labels) {
+        const read = reads.get(label.read_event_id);
+        if (!isId(label.annotator) || accepted.has(label.annotator) || !isId(label.read_event_id) || !isForce(label.force_by_axis)) {
+          issues.push(`证据 ${id} 标签必须包含不同标注者、读取事件及有效五轴力度`);
+        } else if (!read || read.reader_id !== label.annotator || !isId(read.session_id) || sessions.has(read.session_id)
+          || Number(read.seq) <= fetch.seq || read.fetch_event_id !== source.fetchId || read.snapshot_hash !== source.hash
+          || read.full_read !== true || read.read_start !== 0 || read.read_end !== source.bytes.length
+          || read.snapshot_bytes !== source.bytes.length) {
+          issues.push(`证据 ${id} 的读取事件未绑定该标注者、独立会话及完整快照范围`);
+        } else {
+          sessions.add(read.session_id);
+          accepted.set(label.annotator, {
+            annotator: label.annotator, read_event_id: label.read_event_id, force_by_axis: label.force_by_axis,
+          });
+        }
+      }
+      labelsByEvidence.set(id, accepted);
+    }
+  } catch (error) {
+    issues.push(`无法核对证据账本：${error instanceof Error ? error.message : String(error)}`);
   }
 
   const axesUse = new Map<string, Set<Axis>>();
-  for (const claim of pack.claims) {
-    if (!isForce(claim.author_force)) issues.push(`主张 ${claim.id} author_force 格式错误`);
-    if (!Array.isArray(claim.annotations) || claim.annotations.length !== 2) issues.push(`主张 ${claim.id} 必须恰好两条标注`);
-    if (!claim.falsifier) issues.push(`主张 ${claim.id} 缺少 falsifier`);
-    if (!claim.warrant_by_axis) issues.push(`主张 ${claim.id} 缺少 warrant_by_axis`);
-    for (const annotation of claim.annotations ?? []) {
-      if (!annotation.annotator || annotation.annotator === claim.author) issues.push(`主张 ${claim.id} 标注者不能是作者`);
-      if (!Array.isArray(annotation.read_event_ids) || annotation.read_event_ids.length !== 2) issues.push(`主张 ${claim.id} 读取事件必须两条`);
-      if (!isForce(annotation.force_by_axis)) issues.push(`主张 ${claim.id} 标注力度格式错误`);
+  const graph = new Map<string, string[]>();
+  for (const [id, claim] of claims) {
+    const dependencies = ids(claim.depends_on);
+    if (!dependencies || dependencies.some((dep) => !claims.has(dep))) issues.push(`主张 ${id} 的依赖必须引用现有主张`);
+    graph.set(id, dependencies ?? []);
+    if (!isText(claim.text) || !isId(claim.author) || !isForce(claim.author_force)
+      || typeof claim.load_bearing !== 'boolean') {
+      issues.push(`主张 ${id} 必须声明正文、作者、五轴力度和 load_bearing`);
     }
+    if (claim.load_bearing && !isText(claim.falsifier)) issues.push(`主张 ${id} 缺少 falsifier`);
+
+    const annotations: ClaimAnnotation[] = [];
+    const rows = Array.isArray(claim.annotations) ? claim.annotations.map(object) : [];
+    if (rows.length !== 2) issues.push(`主张 ${id} 必须恰好两条标注`);
+    for (const annotation of rows) {
+      const readsForAnnotation = ids(annotation.read_event_ids);
+      if (!isId(annotation.annotator) || annotation.annotator === claim.author
+        || annotations.some((row) => row.annotator === annotation.annotator)
+        || !readsForAnnotation || !isForce(annotation.force_by_axis)) {
+        issues.push(`主张 ${id} 的标注者必须彼此不同且不是作者，并提交有效的读取事件及五轴力度`);
+      } else {
+        annotations.push({ annotator: annotation.annotator, read_event_ids: readsForAnnotation, force_by_axis: annotation.force_by_axis });
+      }
+    }
+
+    const references = new Set<string>();
+    const evidenceAxes = object(claim.evidence_by_axis);
+    const quotes = object(claim.axis_quotes);
+    const warrants = object(claim.warrant_by_axis);
     for (const axis of AXES) {
-      const ids = claim.evidence_by_axis?.[axis] ?? [];
-      const quote = claim.axis_quotes?.[axis];
-      if (!quote) {
-        issues.push(`主张 ${claim.id} 轴 ${axis} 缺少引句`);
+      if (!isText(warrants[axis])) issues.push(`主张 ${id} 的 ${axis} 轴缺少 warrant`);
+      const evIds = ids(evidenceAxes[axis]);
+      if (!evIds || evIds.some((evId) => !evidenceRows.has(evId))) {
+        issues.push(`主张 ${id} 的 ${axis} 轴证据集合无效或包含不存在的证据`);
         continue;
       }
-      const ev = evidenceById.get(quote.evidence_id);
-      if (!ev) {
-        issues.push(`主张 ${claim.id} 轴 ${axis} 引用了不存在的证据`);
+      const [a, b] = annotations;
+      if (!evIds.length) {
+        const axisForces = [claim.author_force, ...annotations.map((annotation) => annotation.force_by_axis)];
+        if (quotes[axis] != null || axisForces.some((force) => isForce(force) && force[axis] !== 0)) {
+          issues.push(`主张 ${id} 没有证据的 ${axis} 轴必须为零力度且不能包含引句`);
+        }
         continue;
       }
-      if (!ids.includes(quote.evidence_id)) issues.push(`主张 ${claim.id} 轴 ${axis} 引句与证据集合不一致`);
-      if (quote.quote_start < 0 || quote.quote_end > ev.context_window.length || quote.quote_end <= quote.quote_start) {
-        issues.push(`主张 ${claim.id} 轴 ${axis} 引句偏移越界`);
-      } else if (ev.context_window.slice(quote.quote_start, quote.quote_end) !== quote.quote) {
-        issues.push(`主张 ${claim.id} 轴 ${axis} 引句不是上下文窗口的子串`);
+      for (const evId of evIds) {
+        references.add(evId);
+        const used = axesUse.get(evId) ?? new Set<Axis>();
+        used.add(axis);
+        axesUse.set(evId, used);
       }
-      const used = axesUse.get(quote.evidence_id) ?? new Set<Axis>();
-      used.add(axis);
-      axesUse.set(quote.evidence_id, used);
-    }
-    if (claim.depends_on) {
-      for (const dep of claim.depends_on) {
-        if (!pack.claims.some((c) => c.id === dep)) issues.push(`主张 ${claim.id} 依赖不存在的主张 ${dep}`);
+      const quote = object(quotes[axis]);
+      const window = isId(quote.evidence_id) ? evidenceRows.get(quote.evidence_id)?.context_window : undefined;
+      if (!isText(quote.quote) || !isId(quote.evidence_id) || !evIds.includes(quote.evidence_id)
+        || typeof window !== 'string' || !isSpan(quote.quote_start, quote.quote_end, window.length)
+        || window.slice(quote.quote_start as number, quote.quote_end as number) !== quote.quote) {
+        issues.push(`主张 ${id} 的 ${axis} 轴引句必须是所引用证据的非空上下文子串，且偏移一致`);
       }
-    }
-  }
-
-  for (const [evidenceId, axes] of axesUse) {
-    if (axes.size > 2) issues.push(`证据 ${evidenceId} 服务了 ${axes.size} 个轴，超过两个`);
-  }
-
-  for (const claim of pack.claims) {
-    if (!Array.isArray(claim.annotations) || claim.annotations.length !== 2) continue;
-    const [a, b] = claim.annotations;
-    if (!a || !b) continue;
-    for (const axis of AXES) {
-      const evs = claim.evidence_by_axis[axis] ?? [];
-      const ceiling = Math.min(
-        ...evs.map((id) => {
-          const labels = evidenceById.get(id)?.labels ?? [];
-          return Math.min(...labels.map((label) => label.force_by_axis[axis]));
-        }),
-      );
+      const labelForces = evIds.map((evId) => [...(labelsByEvidence.get(evId)?.values() ?? [])]
+        .map((label) => label.force_by_axis[axis]));
+      if (!a || !b || labelForces.some((force) => force.length !== 2)) continue;
+      if (labelForces.some(([first, second]) => Math.abs(first! - second!) >= 2)) {
+        soft.push(`${id}/${axis}`);
+        continue;
+      }
+      const ceiling = labelForces.reduce((lowest, [first, second]) => Math.min(lowest, first!, second!), 3);
       const av = a.force_by_axis[axis];
       const bv = b.force_by_axis[axis];
-      const diff = Math.abs(av - bv);
-      const bothOver = av > ceiling && bv > ceiling;
-      const oneOverTwo = Math.max(av - ceiling, bv - ceiling) >= 2;
-      const oneOverOne = (av > ceiling) !== (bv > ceiling);
-      if (bothOver || oneOverTwo) hard.push(`${claim.id}/${axis}`);
-      else if (oneOverOne || diff >= 2) soft.push(`${claim.id}/${axis}`);
+      if ((av > ceiling && bv > ceiling) || Math.max(av, bv) >= ceiling + 2) hard.push(`${id}/${axis}`);
+      else if ((av > ceiling) !== (bv > ceiling) || Math.abs(av - bv) >= 2) soft.push(`${id}/${axis}`);
+    }
+    if (claim.load_bearing && !references.size) issues.push(`关键主张 ${id} 必须引用至少一条证据`);
+    if (claim.load_bearing === false) {
+      const allForces = [claim.author_force, ...annotations.map((annotation) => annotation.force_by_axis)];
+      if (allForces.some((force) => isForce(force) && AXES.some((axis) => force[axis] !== 0))) {
+        issues.push(`非关键主张 ${id} 的五轴力度必须为 0`);
+      }
+      if (!references.size && !AXES.every((axis) => {
+        const warrant = warrants[axis];
+        return isText(warrant) && /假设|待验证|背景|hypothes[ie]s|assumption|background|to be verified|unverified/i.test(warrant);
+      })) {
+        issues.push(`无证据的主张 ${id} 必须在各轴说明是待验证假设或背景`);
+      }
+    }
+    for (const annotation of annotations) {
+      const expectedReads = new Set([...references].map((evId) => labelsByEvidence.get(evId)?.get(annotation.annotator)?.read_event_id));
+      if (expectedReads.has(undefined) || expectedReads.size !== annotation.read_event_ids.length
+        || annotation.read_event_ids.some((readId) => !expectedReads.has(readId))) {
+        issues.push(`主张 ${id} 标注者 ${annotation.annotator} 的读取事件必须覆盖全部引用证据`);
+      }
+    }
+    for (const evId of references) {
+      if (isId(claim.author) && labelsByEvidence.get(evId)?.has(claim.author)) {
+        issues.push(`主张 ${id} 的作者不能标注其引用证据 ${evId}`);
+      }
     }
   }
-
-  const ok = issues.length === 0 && hard.length === 0;
-  return { ok, issues, hard_violations: hard, soft_violations: soft, hash, core_only: coreOnly };
+  for (const [id, axes] of axesUse) {
+    if (axes.size > 2) issues.push(`证据 ${id} 服务了 ${axes.size} 个轴，超过两个`);
+  }
+  for (const [id, artifact] of artifacts) {
+    if (claims.has(id)) issues.push(`工件 ID 与主张重复：${id}`);
+    const dependencies = ids(artifact.depends_on);
+    if (!dependencies || dependencies.some((dep) => !claims.has(dep) && !artifacts.has(dep))) {
+      issues.push(`工件 ${id} 的依赖必须引用现有主张或工件`);
+    }
+    graph.set(id, dependencies ?? []);
+  }
+  verifyGraph(graph, issues);
+  return result();
 }
 
-export function validateDesignText(text: string): ValidationResult {
-  const tmp = path.join(process.cwd(), '.proposal-guard', 'designs', `inline-${sha256(text)}.yaml`);
-  fs.mkdirSync(path.dirname(tmp), { recursive: true });
-  fs.writeFileSync(tmp, text);
-  return validateDesign(tmp);
+export function validateDesign(file: string, options: ValidationOptions = {}): ValidationResult {
+  try {
+    return validateDesignBytes(fs.readFileSync(file), options.root ?? path.dirname(path.resolve(file)), options.proposalId);
+  } catch (error) {
+    return {
+      status: 'reject', ok: false, hash: '', core_only: false, hard_violations: [], soft_violations: [],
+      issues: [`无法校验设计包：${error instanceof Error ? error.message : String(error)}`],
+    };
+  }
+}
+
+export function validateDesignText(text: string, options: ValidationOptions = {}): ValidationResult {
+  return validateDesignBytes(Buffer.from(text), options.root ?? process.cwd(), options.proposalId);
 }
