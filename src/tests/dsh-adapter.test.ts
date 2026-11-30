@@ -139,6 +139,9 @@ test('原生协议保留 next_action，Stop 未完成只发提示', () => {
 test('结果适配保留 Claude 原生失败、Codex 工具错误和 DSH 退出状态', () => {
   assert.equal(toolSucceeded('claude', 'PostToolUseFailure', { tool_name: 'Write' }), false);
   assert.equal(toolSucceeded('claude', 'PostToolUse', { tool_name: 'Bash', tool_response: { interrupted: true } }), false);
+  assert.equal(toolSucceeded('claude', 'PostToolUse', { tool_name: 'Bash', tool_response: 'Exit code 2' }), false);
+  assert.equal(toolSucceeded('claude', 'PostToolUse', { tool_name: 'Bash', tool_response: 'Command completed' }), undefined);
+  assert.equal(toolSucceeded('claude', 'PostToolUse', { tool_name: 'Write', tool_response: 'File written' }), undefined);
   assert.equal(toolSucceeded('codex', 'PostToolUse', { tool_name: 'mcp__files__read', tool_response: { isError: true } }), false);
   assert.equal(toolSucceeded('codex', 'PostToolUse', {
     tool_name: 'Bash', tool_response: 'Chunk ID: 123\nWall time: 0.1 seconds\nProcess exited with code 1\nOutput:\n',

@@ -104,6 +104,7 @@ export interface Verdict {
   status: 'approved' | 'limited' | 'revise' | 'blocked';
   checks: Array<{ id: string; passed: boolean; detail: string }>;
   external_family: boolean;
+  external_family_unknown?: boolean;
   created_at: string;
   proposal_id?: string;
   manifest_hash?: string;

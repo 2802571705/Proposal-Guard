@@ -20,9 +20,9 @@ function fixture(t: { after: (callback: () => void) => void }) {
     content_type: 'text/plain', method: 'import',
   }).source;
   const ledger = new Ledger(paths.ledger);
-  function batch(text = 'Original claim') {
+  function batch(text = 'Original claim', authorFamily: string | null = 'anthropic') {
     const design = Buffer.from(JSON.stringify({
-      claims: [{ id: 'C1', text, author: 'Author', author_model_family: 'anthropic', load_bearing: true,
+      claims: [{ id: 'C1', text, author: 'Author', ...(authorFamily ? { author_model_family: authorFamily } : {}), load_bearing: true,
         evidence_by_axis: { relation: ['E1'] } }],
       evidence: [{ id: 'E1', fetch_event_id: snapshot.fetch_event_id }],
     }));
@@ -72,6 +72,17 @@ test('freezes original material bytes and makes identical review content a warni
   assert.equal(report.evidence[0]?.content, 'Source excerpt for C1.');
   fs.appendFileSync(path.join(directory, 'review-instructions.md'), '\nChanged');
   assert.throws(() => readFrozenReviewInputs(paths, state), /已变更/);
+});
+
+test('does not report external review when the author model family is unknown', t => {
+  const { paths, batch } = fixture(t);
+  const { state, review } = batch('Bounded claim', null);
+  review('first');
+  review('second');
+  const validation = validateReviews(paths, state);
+  assert.deepEqual(validation.errors, []);
+  assert.equal(validation.external, false);
+  assert.equal(validation.author_family_unknown, true);
 });
 
 test('rejects incomplete claim judgments, false transcript hashes, and repeated sessions', t => {

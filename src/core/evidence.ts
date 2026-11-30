@@ -421,9 +421,7 @@ export function researchEvidenceIds(input: unknown): string[] {
 
 function workKeys(data: Record<string, unknown>): string[] {
   const keys: string[] = [];
-  for (const id of [data.work_id, data.derived_from_work_id]) {
-    if (isText(id)) keys.push(`work:${id.trim().toLowerCase()}`);
-  }
+  if (isText(data.work_id)) keys.push(`work:${data.work_id.trim().toLowerCase()}`);
   for (const address of [data.url, data.response_url]) {
     if (!isText(address)) continue;
     const url = safeUrl(address);

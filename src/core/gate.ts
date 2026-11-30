@@ -22,11 +22,19 @@ function instructions(paths: Paths, state: ProjectState): string {
   ].join('\n');
 }
 
-export function loadVerdict(cwd: string, hash: string): Verdict | null {
+export function loadVerdict(cwd: string, hash: string, proposalId?: string): Verdict | null {
   if (!/^[0-9a-f]{64}$/.test(hash)) return null;
   const paths = projectPaths(cwd);
-  return listProposals(paths).find(state => state.design_hash === hash && state.verdict)?.verdict ??
-    readJsonIfExists<Verdict>(path.join(paths.verdicts, `${hash}.json`));
+  const matches = listProposals(paths).filter(state => state.design_hash === hash && state.verdict);
+  if (proposalId) {
+    const match = matches.find(state => state.proposal_id === proposalId);
+    if (match) return match.verdict ?? null;
+  } else if (matches.length > 1) {
+    throw new Error(`设计版本 ${hash} 对应多个提案，请指定提案 ID`);
+  }
+  const legacy = readJsonIfExists<Verdict>(path.join(paths.verdicts, `${hash}.json`));
+  if (legacy && (!proposalId || !legacy.proposal_id || legacy.proposal_id === proposalId)) return legacy;
+  return proposalId ? null : matches[0]?.verdict ?? null;
 }
 
 export class Gate {

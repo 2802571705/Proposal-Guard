@@ -5,7 +5,7 @@ import YAML from 'yaml';
 import type { ProjectState } from '../types.js';
 import { designEvidenceIds } from './design.js';
 import { evidenceRecords, object, researchEvidenceIds, snapshotBytes, snapshotsById } from './evidence.js';
-import { now, projectPaths, sha256, writeJson } from './util.js';
+import { now, projectPaths, sha256, withLock, writeJson } from './util.js';
 
 type Paths = ReturnType<typeof projectPaths>;
 type ReviewState = Pick<ProjectState, 'proposal_id' | 'review_batch' | 'design_hash'>;
@@ -64,20 +64,32 @@ function evidenceObjectPath(paths: Paths, hash: string): string {
   return path.join(paths.reviews, '.evidence', hash);
 }
 
+function checkStoredEvidence(file: string, hash: string): void {
+  if (sha256(readBytes(path.dirname(file), path.basename(file))) !== hash) throw new Error('评审证据内容地址与原始字节不一致');
+}
+
 function storeEvidence(paths: Paths, hash: string, bytes: Buffer): void {
   const file = evidenceObjectPath(paths, hash);
-  if (!fs.existsSync(file)) {
+  withLock(`${file}.lock`, () => {
+    if (fs.existsSync(file)) {
+      checkStoredEvidence(file, hash);
+      return;
+    }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temporary = fs.mkdtempSync(path.join(path.dirname(file), '.snapshot-'));
     const copy = path.join(temporary, 'content');
     try {
       fs.writeFileSync(copy, bytes, { flag: 'wx', mode: 0o600, flush: true });
-      fs.renameSync(copy, file);
+      try {
+        fs.linkSync(copy, file);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      }
     } finally {
       fs.rmSync(temporary, { recursive: true, force: true });
     }
-  }
-  if (sha256(readBytes(path.dirname(file), path.basename(file))) !== hash) throw new Error('评审证据内容地址与原始字节不一致');
+    checkStoredEvidence(file, hash);
+  });
 }
 
 export function freezeReviewInputs(paths: Paths, state: ReviewState, designBytes: Buffer): FrozenReviewInputs {
@@ -440,10 +452,11 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
   for (const claimId of unresolvedClaims) errors.push(`关键主张 ${claimId} 仍需核实或处理评审分歧`);
   if (reviewers.size < 2) errors.push('需要至少两份评审，评审者身份和会话必须不同');
   if (!authorFamiliesKnown) warnings.push('设计缺少作者模型家族声明，无法完整比较作者与评审者');
-  const external = families.size >= 2 && [...families].some(family => !authorFamilies.has(family));
+  const external = authorFamiliesKnown && families.size >= 2 && [...families].some(family => !authorFamilies.has(family));
   const auditDigest = sha256(JSON.stringify([frozen, reviewsDigest, synthesisDocuments.map(doc => [doc.name, doc.sha256]),
     history.map(item => [item.anchor, item.documents.map(doc => [doc.name, doc.sha256])])]));
-  const validation = { errors, limited, external, warnings, reviews_digest: reviewsDigest, audit_digest: auditDigest };
+  const validation = { errors, limited, external, author_family_unknown: !authorFamiliesKnown, warnings,
+    reviews_digest: reviewsDigest, audit_digest: auditDigest };
   return { material, evidence, docs, synthesisDocuments, history, summaries, authorFamilies, families, validation,
     findings: [...findings.values()].map(finding => ({ ...finding, status: resolved.has(findingKey(finding)) ? 'resolved' : 'open' })) };
 }

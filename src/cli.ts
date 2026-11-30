@@ -112,7 +112,8 @@ function verdict(paths: Paths, state: ProjectState): void {
   }
   const result: Verdict = {
     version: 1, proposal_id: state.proposal_id!, review_batch: state.review_batch, design_hash: state.design_hash!,
-    status, checks, external_family: reviews.external, limitations, created_at: now(),
+    status, checks, external_family: reviews.external, external_family_unknown: reviews.author_family_unknown,
+    limitations, created_at: now(),
     ...(eligible ? { manifest_hash: manifestBefore } : {}),
   };
   const next: ProjectState = eligible ? { ...state, verdict: result, stage: state.kind === 'design' ? 'completed' : 'implementation' }
