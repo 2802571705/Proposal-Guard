@@ -129,7 +129,7 @@ function bind(project: Paths, state: ProjectState): void {
   const host = hostArg();
   if (!session || host === 'all') throw new Error('绑定需要 --host <宿主> --session-id <会话>');
   if (!isActive(state)) throw new Error('只有活动提案可以绑定会话');
-  setBinding(project, host, session, { proposal_id: state.proposal_id!, active: true });
+  setBinding(project, host, session, { proposal_id: state.proposal_id!, active: true, pending: true });
 }
 
 async function main(): Promise<void> {

@@ -24,7 +24,9 @@ test('抓取和导入绑定来源，全文读取返回 UTF-8 内容与字节范�
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
   const baseUrl = `http://127.0.0.1:${address.port}`;
-  const fetched = saveEvidence(root, 'proposal', await fetchEvidenceSource(`${baseUrl}/redirect`));
+  await assert.rejects(fetchEvidenceSource(`${baseUrl}/redirect`), /公网/);
+  await assert.rejects(fetchEvidenceSource('http://10.0.0.1/private'), /公网/);
+  const fetched = saveEvidence(root, 'proposal', await fetchEvidenceSource(`${baseUrl}/redirect`, { allowPrivate: true }));
   assert.equal(fetched.event.kind, 'evidence.fetch');
   assert.equal(fetched.source.url, `${baseUrl}/redirect`);
   assert.equal(object(fetched.event.payload).response_url, `${baseUrl}/reference`);
@@ -58,7 +60,7 @@ test('研究校验根据关键不确定性核对材料，识别重复工作', as
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  const fetched = saveEvidence(root, 'proposal', await fetchEvidenceSource(`http://127.0.0.1:${address.port}/reference`));
+  const fetched = saveEvidence(root, 'proposal', await fetchEvidenceSource(`http://127.0.0.1:${address.port}/reference`, { allowPrivate: true }));
   const imported = ['https://example.org/reference', 'https://example.com/reference'].map((url) =>
     saveEvidence(root, 'proposal', { method: 'import', url, bytes: Buffer.from('prior work'), content_type: 'text/plain' }));
   assert.equal(imported[0]!.source.snapshot_path, imported[1]!.source.snapshot_path);

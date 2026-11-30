@@ -123,7 +123,8 @@ export interface DeliveryRecord {
   attempt?: { host: Host; session_id: string; tool_use_id?: string };
   actual_commit?: string;
   actual_tree?: string;
-  outcome?: 'matched' | 'mismatch';
+  outcome?: 'matched' | 'mismatch' | 'invalid';
+  approval_invalid_reason?: string;
 }
 
 export interface ForceVector {

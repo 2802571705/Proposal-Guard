@@ -1,11 +1,16 @@
 import { isUtf8 } from 'node:buffer';
+import type { LookupAddress } from 'node:dns';
+import { lookup } from 'node:dns/promises';
 import fs from 'node:fs';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import type { LedgerRecord } from '../types.js';
 import { Ledger } from './ledger.js';
 import { ensureProjectDirs, projectPaths, sha256, uuid, withLock } from './util.js';
 
 const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 const sourceKinds = ['empirical_paper', 'review', 'official_documentation', 'source_code', 'readme', 'technical_blog', 'unknown'] as const;
 const materialKinds = ['full_text', 'abstract', 'code', 'api_documentation', 'web_page', 'unknown'] as const;
 const upstreamArtifacts = ['01_plan.json', '04_fulltext.json', '05_reviews.json', '06_landscape.json', '09_meta_reviews.json', '10_chair.json'] as const;
@@ -46,6 +51,69 @@ function webUrl(value: string): URL {
   return url;
 }
 
+function ipv4(value: string): number[] | null {
+  const parts = value.split('.');
+  if (parts.length !== 4) return null;
+  const octets = parts.map(part => /^\d{1,3}$/.test(part) ? Number(part) : Number.NaN);
+  return octets.every(octet => Number.isInteger(octet) && octet >= 0 && octet <= 255) ? octets : null;
+}
+
+function publicIPv4(value: string): boolean {
+  const octets = ipv4(value);
+  if (!octets) return false;
+  const [a, b, c] = octets as [number, number, number, number];
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 168) return false;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+  if (a === 198 && (b === 18 || b === 19)) return false;
+  if (a === 198 && b === 51 && c === 100) return false;
+  if (a === 203 && b === 0 && c === 113) return false;
+  return true;
+}
+
+function publicIPv6(value: string): boolean {
+  const address = value.toLowerCase().split('%')[0]!;
+  if (address === '::' || address === '::1' || address.startsWith('::ffff:')) return false;
+  const first = Number.parseInt(address.split(':')[0] || '0', 16);
+  if (!Number.isInteger(first) || (first & 0xe000) !== 0x2000) return false;
+  if (first === 0x2001 && address.startsWith('2001:db8')) return false;
+  if (first === 0x2002) {
+    const pieces = address.split(':');
+    const embedded = pieces.length >= 3 ? `${Number.parseInt(pieces[1]!, 16) >> 8}.${Number.parseInt(pieces[1]!, 16) & 255}.${Number.parseInt(pieces[2]!, 16) >> 8}.${Number.parseInt(pieces[2]!, 16) & 255}` : '';
+    return publicIPv4(embedded);
+  }
+  return true;
+}
+
+function publicAddress(value: string): boolean {
+  const family = isIP(value);
+  if (family === 4) return publicIPv4(value);
+  if (family === 6) return publicIPv6(value);
+  return false;
+}
+
+async function assertPublicTarget(url: URL, allowPrivate: boolean): Promise<void> {
+  if (allowPrivate) return;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (!host) throw new Error('证据 URL 缺少主机名');
+  if (isIP(host)) {
+    if (!publicAddress(host)) throw new Error('证据 URL 必须指向公网地址');
+    return;
+  }
+  let addresses: LookupAddress[];
+  try {
+    addresses = await lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new Error(`无法解析证据 URL 的主机名：${host}`);
+  }
+  if (!addresses.length || addresses.some(({ address }) => !publicAddress(address))) {
+    throw new Error('证据 URL 解析到了非公网地址');
+  }
+}
+
 function safeUrl(value: string): URL {
   const url = webUrl(value);
   url.hash = '';
@@ -57,10 +125,25 @@ function safeUrl(value: string): URL {
   return url;
 }
 
-export async function fetchEvidenceSource(url: string): Promise<EvidenceInput> {
+export async function fetchEvidenceSource(
+  url: string, options: { allowPrivate?: boolean } = {},
+): Promise<EvidenceInput> {
   const origin = webUrl(url);
-  const response = await fetch(origin, { signal: AbortSignal.timeout(30_000) });
+  const allowPrivate = options.allowPrivate === true || process.env.PROPOSAL_GUARD_ALLOW_PRIVATE_FETCH === '1';
+  let current = origin;
+  let response: Response | undefined;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    await assertPublicTarget(current, allowPrivate);
+    response = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+    if (!redirectStatuses.has(response.status)) break;
+    const location = response.headers.get('location');
+    if (!location) throw new Error(`证据 URL 返回了缺少 Location 的重定向：HTTP ${response.status}`);
+    current = webUrl(new URL(location, current).href);
+  }
+  if (!response) throw new Error('加载证据失败');
+  if (redirectStatuses.has(response.status)) throw new Error('证据 URL 重定向次数过多');
   if (!response.ok) throw new Error(`加载证据失败：HTTP ${response.status}`);
+  if (!allowPrivate) await assertPublicTarget(webUrl(response.url || current.href), false);
   const reader = response.body?.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
@@ -86,7 +169,7 @@ export async function fetchEvidenceSource(url: string): Promise<EvidenceInput> {
     url: safeUrl(origin.href).href,
     content_type: response.headers.get('content-type') ?? 'application/octet-stream',
     method: 'fetch',
-    response_url: safeUrl(response.url).href,
+    response_url: safeUrl(response.url || current.href).href,
     status: response.status,
   };
 }

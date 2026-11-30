@@ -60,6 +60,10 @@ export class Gate {
           return { kind: 'allow' };
         }
         if (!activation) {
+          if (binding?.active && binding.pending) {
+            setBinding(project, host, session, { ...binding, active: true, pending: false, turn_id: turn, seen: [] });
+            return { kind: 'allow' };
+          }
           if (binding?.active && (turn === undefined || turn !== binding.turn_id)) {
             setBinding(project, host, session, { ...binding, active: false, seen: [] });
           }
@@ -70,7 +74,7 @@ export class Gate {
         if (!start && !activation[2] && !binding) return { kind: 'context', text: '请先创建提案或使用 proposal-guard: attach <id>。' };
         try {
           const { paths, state } = start
-            ? binding?.active && binding.turn_id === turn
+            ? binding?.active && turn !== undefined && binding.turn_id === turn
               ? getProposal(project, binding.proposal_id)
               : createProposal(project, activation[1]?.toLowerCase() === 'implementation' ? 'implementation' : 'design')
             : getProposal(project, activation[2] ?? binding?.proposal_id);

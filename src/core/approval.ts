@@ -7,11 +7,35 @@ import { now, projectPaths, sha256 } from './util.js';
 
 type Paths = ReturnType<typeof projectPaths>;
 const digest = /^[0-9a-f]{64}$/;
+const gitOverrides = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_NAMESPACE'] as const;
+
+function gitEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of gitOverrides) delete env[key];
+  return env;
+}
 
 function git(root: string, args: string[]): string {
   return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024,
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024, env: gitEnv(),
   });
+}
+
+function samePath(left: string, right: string): boolean {
+  const normalize = (value: string) => {
+    const real = fs.realpathSync(value);
+    return process.platform === 'win32' ? real.toLowerCase() : real;
+  };
+  return normalize(left) === normalize(right);
+}
+
+function assertRepository(root: string): void {
+  const overrides = gitOverrides.filter(key => process.env[key]);
+  if (overrides.length) {
+    throw new Error(`Git 环境变量 ${overrides.join('、')} 会改变仓库或索引位置，请清除后重试`);
+  }
+  const top = git(root, ['rev-parse', '--show-toplevel']).trim();
+  if (!top || !samePath(top, root)) throw new Error('当前目录不是独立的 Git 仓库根目录，无法核对提交');
 }
 
 export function captureDesignManifest(paths: Paths, state: ProjectState, auditDigest?: string): string {
@@ -53,6 +77,7 @@ export function reconcileDelivery(paths: Paths, state: ProjectState, note?: stri
   if (state.kind !== 'implementation' || !['implementation', 'reconciled'].includes(state.stage)) {
     throw new Error('只有已获设计裁决的实施提案需要 Git 对账');
   }
+  assertRepository(paths.root);
   const verdict = currentDesignVerdict(paths, state);
   const base = gitHead(paths.root);
   const tree = indexTree(paths.root);
@@ -69,8 +94,10 @@ export function reconcileDelivery(paths: Paths, state: ProjectState, note?: stri
 export function checkVerifiedApproval(paths: Paths, state: ProjectState): DeliveryRecord {
   const delivery = state.delivery;
   if (state.stage !== 'reconciled' || !delivery || delivery.outcome) throw new Error('请先运行 verify --final 核对当前暂存区');
+  assertRepository(paths.root);
   const verdict = currentDesignVerdict(paths, state);
-  if (delivery.verdict_hash !== sha256(JSON.stringify(verdict)) ||
+  if (delivery.proposal_id !== state.proposal_id || delivery.approved_design_hash !== state.design_hash ||
+      delivery.verdict_hash !== sha256(JSON.stringify(verdict)) ||
       delivery.base_commit !== gitHead(paths.root) || delivery.approved_tree !== indexTree(paths.root)) {
     throw new Error('当前暂存树或 HEAD 与对账记录不同，请重新对账');
   }
@@ -91,14 +118,25 @@ function assertLedgerAnchor(paths: Paths, kind: string, field: string, value: ob
 export function completeDelivery(paths: Paths, state: ProjectState): DeliveryRecord {
   const delivery = state.delivery;
   if (state.stage !== 'reconciled' || !delivery || delivery.outcome) throw new Error('没有待确认的 Git 对账记录');
+  assertRepository(paths.root);
   const { attempt: _attempt, ...reconciled } = delivery;
   assertLedgerAnchor(paths, 'gate.verify', 'delivery', reconciled);
   const head = gitHead(paths.root);
   if (!head || head === delivery.base_commit) throw new Error('尚未观察到新的 Git 提交');
   const [commit, tree, ...parents] = git(paths.root, ['show', '-s', '--format=%H %T %P', head]).trim().split(/\s+/);
   const parentMatches = delivery.base_commit ? parents.length === 1 && parents[0] === delivery.base_commit : parents.length === 0;
+  let approvalInvalidReason: string | undefined;
+  try {
+    const verdict = currentDesignVerdict(paths, state);
+    if (delivery.proposal_id !== state.proposal_id) throw new Error('对账记录不属于当前提案');
+    if (delivery.approved_design_hash !== state.design_hash) throw new Error('对账记录的设计版本不是当前设计');
+    if (delivery.verdict_hash !== sha256(JSON.stringify(verdict))) throw new Error('对账记录的裁决与当前裁决不同');
+  } catch (error) {
+    approvalInvalidReason = error instanceof Error ? error.message : String(error);
+  }
   return {
     ...delivery, actual_commit: commit!, actual_tree: tree!,
-    outcome: parentMatches && delivery.approved_tree === tree ? 'matched' : 'mismatch',
+    outcome: approvalInvalidReason ? 'invalid' : parentMatches && delivery.approved_tree === tree ? 'matched' : 'mismatch',
+    ...(approvalInvalidReason ? { approval_invalid_reason: approvalInvalidReason } : {}),
   };
 }
