@@ -61,6 +61,7 @@ export class Gate {
           const mode = commitMode(this.event);
           if (mode === 'unsupported') return { kind: 'deny', reason: '门禁只允许独立执行已暂存的 Git 提交。' };
           if (event.tool_class === 'commit' || mode === 'staged') return this.checkCommit(paths, state);
+          if (event.tool_class && ['search', 'fetch', 'skill', 'read', 'write'].includes(event.tool_class)) record('action.before');
           if (event.tool_class === 'write' && isDesignTarget(this.event)) {
             if (!['design', 'audit'].includes(state.stage)) {
               return { kind: 'deny', reason: `当前处于 ${state.stage} 阶段，只有设计或审计阶段可以写入设计包。` };

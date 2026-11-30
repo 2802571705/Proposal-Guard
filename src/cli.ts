@@ -68,7 +68,9 @@ function doctor(paths: Paths): void {
     });
     return;
   }
-  print({ health: loadHealth(paths.health), verified_hosts: approvedHosts(paths) });
+  const hosts = loadHealth(paths.health).hosts;
+  print({ hosts: host === 'all' ? hosts : { [host]: hosts[host] },
+    verified_hosts: approvedHosts(paths).filter(name => host === 'all' || name === host) });
 }
 
 function review(paths: Paths, ledger: Ledger, state: ProjectState): void {
@@ -79,6 +81,8 @@ function review(paths: Paths, ledger: Ledger, state: ProjectState): void {
   if (!relative || relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) {
     throw new Error('设计包必须位于 .proposal-guard/designs 内');
   }
+  const researchIssues = validateResearch(paths.root, proposalId);
+  if (researchIssues.length) throw new Error(researchIssues.join('；'));
   const result = validateDesign(file, { root: paths.root, proposalId });
   if (!result.ok || result.soft_violations.length) {
     print(result);
@@ -89,7 +93,7 @@ function review(paths: Paths, ledger: Ledger, state: ProjectState): void {
   const dir = proposalReviewDir(paths, next);
   fs.mkdirSync(dir, { recursive: true });
   const record = {
-    proposal_id: proposalId, design_hash: result.hash, input_digest: reviewInputDigest(paths, result.hash),
+    proposal_id: proposalId, design_hash: result.hash, input_digest: reviewInputDigest(paths, proposalId, result.hash),
     created_at: now(),
   };
   const raw = fs.readFileSync(file);
@@ -118,7 +122,7 @@ function verdict(paths: Paths, ledger: Ledger, state: ProjectState): void {
   const design = validateDesign(state.design_path!, { root: paths.root, proposalId });
   const versionOK = design.hash === state.design_hash && frozen.design_hash === state.design_hash &&
     frozen.proposal_id === proposalId && loadFrozenHash(dir) === state.design_hash &&
-    frozen.input_digest === reviewInputDigest(paths, design.hash) &&
+    frozen.input_digest === reviewInputDigest(paths, proposalId, design.hash) &&
     ledger.records().some(record => record.kind === 'design.reviewed' && JSON.stringify(record.payload) === JSON.stringify(frozen));
   const reviews = validateReviews(paths, state, design.ok ? loadDesign(state.design_path!).pack.claims.map(claim => claim.author) : [], frozen.input_digest);
   const verified = approvedHosts(paths);
@@ -213,6 +217,7 @@ async function main(): Promise<void> {
         requireProposal(state);
         if (!argv.includes('--final') || !['commit', 'approved', 'limited'].includes(state.stage)) throw new Error('完成裁决后运行 verify --final');
         const { verification, verdict: current } = verifyApproval(paths, state);
+        ledger.append('gate.verify', verification);
         writeJson(paths.verification, verification);
         saveState(paths.state, { ...state, stage: current.status === 'approved' ? 'approved' : 'limited' });
         print({ ...verification, status: current.status });

@@ -9,6 +9,7 @@ import YAML from 'yaml';
 import { validateDesign } from '../core/design.js';
 import { evidenceCommand, saveEvidence } from '../core/evidence.js';
 import { Gate } from '../core/gate.js';
+import { armChallenge, completeChallenge, installationDigest, isLiveVerified } from '../core/health.js';
 import { Ledger } from '../core/ledger.js';
 import { advance, failToDesign, initialState, loadState, saveState } from '../core/state.js';
 import { ensureProjectDirs, normalizeEvent, sha256 } from '../core/util.js';
@@ -274,6 +275,21 @@ test('未暂停时提交仍被拦截', () => {
   const commit = normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: root }, root);
   const decision = new Gate(commit).handle();
   assert.equal(decision.kind, 'deny');
+});
+
+test('Doctor 只有收到对应宿主的探针拒绝记录后才允许确认', () => {
+  const root = path.join(scratch, 'doctor-probe');
+  fs.mkdirSync(root);
+  const paths = ensureProjectDirs(root);
+  const challenge = armChallenge(paths, 'codex');
+  assert.throws(() => completeChallenge(paths, 'codex', challenge.nonce), /未观察到/);
+  const event = normalizeEvent('codex', {
+    kind: 'action.before', session_id: 'probe-session', tool_name: 'apply_patch',
+    tool_input: { command: '*** Begin Patch\n*** Add File: ' + challenge.target + '\n+probe\n*** End Patch' },
+  }, root);
+  assert.equal(new Gate(event).handle().kind, 'deny');
+  assert.equal(isLiveVerified(completeChallenge(paths, 'codex', challenge.nonce), installationDigest()), true);
+  assert.equal(fs.existsSync(challenge.target), false);
 });
 
 test('裁决绑定冻结设计与有效评审，提交绑定最终对账和暂存区', () => {

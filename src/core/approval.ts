@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProjectState, Verdict } from '../types.js';
+import { evidenceRecords, snapshotBytes, snapshotsById } from './evidence.js';
 import { HOSTS, installationDigest, isLiveVerified, loadHealth } from './health.js';
 import { Ledger } from './ledger.js';
 import { projectPaths, readJsonIfExists, sha256 } from './util.js';
@@ -116,8 +117,12 @@ function filesAt(root: string): Array<[string, string]> {
   return entries;
 }
 
-export function reviewInputDigest(paths: Paths, designHash: string): string {
-  return sha256(JSON.stringify([designHash, filesAt(paths.evidence)]));
+export function reviewInputDigest(paths: Paths, proposalId: string, designHash: string): string {
+  const research = sha256(fs.readFileSync(path.join(paths.guard, 'research.json')));
+  const evidence = [...snapshotsById(evidenceRecords(paths.root, proposalId))].map(([id, record]) => [
+    id, record.hash, sha256(snapshotBytes(paths.root, record)),
+  ]);
+  return sha256(JSON.stringify([proposalId, designHash, research, evidence]));
 }
 
 export function captureManifest(paths: Paths, state: ProjectState): string {
@@ -137,7 +142,8 @@ export function captureManifest(paths: Paths, state: ProjectState): string {
   const index = git(paths.root, ['write-tree']).trim();
   return sha256(JSON.stringify({
     proposal_id: state.proposal_id, design_hash: state.design_hash, head, index, files,
-    reviews: filesAt(proposalReviewDir(paths, state)), evidence: filesAt(paths.evidence),
+    reviews: filesAt(proposalReviewDir(paths, state)),
+    inputs: reviewInputDigest(paths, state.proposal_id!, state.design_hash!),
   }));
 }
 
@@ -201,10 +207,11 @@ export function checkVerifiedApproval(paths: Paths, state: ProjectState): void {
   const verification = readJsonIfExists<Verification>(paths.verification);
   if (!verification) throw new Error('缺少最终对账，请运行 verify --final');
   const material = checkMaterial(paths, state);
-  const anchor = material.records.findIndex(record => record.hash === verification.ledger_head);
+  const anchor = material.records.findLastIndex(record => record.kind === 'gate.verify' &&
+    record.prev_hash === verification.ledger_head && JSON.stringify(record.payload) === JSON.stringify(verification));
   if (material.verdict.status !== state.stage || verification.verdict_hash !== material.verdictHash ||
       verification.manifest_hash !== material.manifest || anchor < 0 ||
-      material.records.slice(anchor + 1).some(record => !['action.after', 'session.start', 'prompt.submit'].includes(record.kind))) {
+      material.records.slice(anchor + 1).some(record => !['action.before', 'action.after', 'session.start', 'prompt.submit'].includes(record.kind))) {
     throw new Error('最终对账已失效，请重新核对当前提案');
   }
   if (captureManifest(paths, state) !== material.manifest) throw new Error('提交核对期间文件发生变化');
