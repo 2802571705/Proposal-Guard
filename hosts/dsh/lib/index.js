@@ -1,30 +1,41 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const CONFIG = path.resolve(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))), '..', '..', 'config.json');
+const PLUGIN_ROOT = path.resolve(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))), '..');
 
 export const name = 'proposal-guard-dsh';
 export const inject = ['agents', 'tools'];
 
-function hookPath() {
-  if (process.env.PROPOSAL_GUARD_HOOK) return process.env.PROPOSAL_GUARD_HOOK;
-  if (!fs.existsSync(CONFIG)) throw new Error(`缺少配置：${CONFIG}`);
-  const config = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
-  if (typeof config.hookPath !== 'string' || !fs.existsSync(config.hookPath)) {
-    throw new Error('配置中的 hookPath 不存在');
+function hookConfig() {
+  const override = process.env.PROPOSAL_GUARD_DSH_CONFIG;
+  const installed = path.basename(PLUGIN_ROOT) === 'plugin';
+  const file = override ? path.resolve(override) : installed
+    ? path.join(path.dirname(PLUGIN_ROOT), 'config.json')
+    : path.join(os.homedir(), '.dsh', 'proposal-guard', 'config.json');
+  const hook = process.env.PROPOSAL_GUARD_HOOK;
+  if (hook) return { hook: path.resolve(hook), file };
+  if (!override && !installed && !fs.existsSync(file)) {
+    const build = path.resolve(PLUGIN_ROOT, '..', '..', 'dist', 'hook.js');
+    if (fs.existsSync(build)) return { hook: build, file };
   }
-  return config.hookPath;
+  const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (typeof config?.hookPath !== 'string' || !path.isAbsolute(config.hookPath) || !fs.existsSync(config.hookPath)) {
+    throw new Error(`配置中的 hookPath 无效：${file}`);
+  }
+  return { hook: config.hookPath, file };
 }
 
 async function invoke(eventName, payload, signal) {
   const input = JSON.stringify({ hook_event_name: eventName, ...payload });
+  const { hook, file } = hookConfig();
   const stdout = await new Promise((resolve, reject) => {
-    const child = execFile(process.execPath, [hookPath(), '--host', 'dsh'], {
+    const child = execFile(process.execPath, [hook, '--host', 'dsh'], {
       encoding: 'utf8',
-      env: { ...process.env, PROPOSAL_GUARD_DSH_CONFIG: CONFIG },
+      env: { ...process.env, PROPOSAL_GUARD_DSH_CONFIG: file },
       timeout: 60_000,
       windowsHide: true,
       signal,
@@ -39,20 +50,18 @@ async function invoke(eventName, payload, signal) {
   throw new Error('门禁返回了无效的 DSH 决策');
 }
 
-function workspaceOf(agent) {
-  const cwd = agent?.session?.header?.cwd;
-  if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) {
-    throw new Error('无法确定会话工作目录：session.header.cwd 缺失');
-  }
-  return cwd;
-}
-
 function envelope(agent, turn) {
+  const session = agent?.session;
+  const id = session?.header?.id ?? session?.id;
+  const cwd = session?.header?.cwd ?? session?.cwd;
+  if (typeof id !== 'string' || !id || typeof cwd !== 'string' || !path.isAbsolute(cwd)) {
+    throw new Error('宿主未提供有效的会话标识或工作目录');
+  }
   return {
-    session_id: agent.session.header.id ?? agent.session.id,
-    parent_session_id: agent.session.header.parentSession,
+    session_id: id,
+    parent_session_id: session.header?.parentSession,
     turn_id: turn === undefined ? undefined : String(turn),
-    cwd: workspaceOf(agent),
+    cwd,
   };
 }
 
@@ -61,7 +70,7 @@ function contextMessage(text) {
 }
 
 function messageText(message) {
-  return message.content.filter((block) => block.type === 'text' && typeof block.text === 'string')
+  return message.content.filter((block) => block?.type === 'text' && typeof block.text === 'string')
     .map((block) => block.text).join('\n');
 }
 
@@ -70,8 +79,8 @@ function decisionMessage(decision) {
 }
 
 function succeeded(name, result) {
-  if (result.isError === true) return false;
-  if (result.isError !== false) return undefined;
+  if (result?.isError === true) return false;
+  if (result?.isError !== false) return undefined;
   if (name === 'bash' || name === 'pwsh') {
     const value = result.value;
     return value?.kind === 'foreground' && value.exitCode === 0 && !value.timedOut && !value.aborted;
@@ -83,27 +92,43 @@ export function apply(ctx) {
   const continued = new WeakMap();
   const turns = new WeakMap();
   const info = { name: 'ProposalGuard', code: 'PROPOSAL_GATE' };
-  const warn = (message) => ctx.logger?.warn(message);
-  const fail = (error) => `Proposal Guard 门禁执行失败：${String(error)}。运行 proposal-guard doctor 查看宿主状态。`;
-  const notify = (agent, message) => {
-    warn(message);
-    agent.inject(contextMessage(message));
+  let lastFailure;
+  const warn = (message) => {
+    try {
+      if (typeof ctx.logger?.warn === 'function') {
+        ctx.logger.warn(message);
+        return;
+      }
+    } catch {
+      // A logging failure must not prevent the host from continuing.
+    }
+    console.warn(message);
+  };
+  const fail = (error) => {
+    const message = `Proposal Guard 本次检查不可用：${error instanceof Error ? error.message.split('\n')[0] : String(error)}。运行 proposal-guard doctor --host dsh 查看宿主状态。`;
+    if (message !== lastFailure) warn(message);
+    lastFailure = message;
+  };
+  const inject = (agent, message) => {
+    if (typeof agent?.inject !== 'function') return;
+    try { agent.inject(contextMessage(message)); }
+    catch (error) { fail(error); }
   };
 
   ctx.on('agent/created', async ({ agent, source, signal }) => {
     try {
       const decision = await invoke('SessionStart', { ...envelope(agent), source }, signal);
-      if (decision.kind === 'context') agent.inject(contextMessage(decision.text));
-      if (decision.reason) notify(agent, decisionMessage(decision));
+      if (decision.kind === 'context') inject(agent, decision.text);
+      if (decision.reason) inject(agent, decisionMessage(decision));
     } catch (error) {
-      if (!signal?.aborted) notify(agent, fail(error));
+      if (!signal?.aborted) fail(error);
     }
   });
 
   ctx.on('agent/pre-step', async ({ agent, messages, turn, signal }, next) => {
     if (agent && turn !== undefined) turns.set(agent, turn);
-    const prompt = messages
-      .filter((message) => message.role === 'user' && Array.isArray(message.content) &&
+    const prompt = (Array.isArray(messages) ? messages : [])
+      .filter((message) => message?.role === 'user' && Array.isArray(message.content) &&
         (message.source == null || message.source.kind === 'user'))
       .map(messageText)
       .join('\n');
@@ -112,24 +137,22 @@ export function apply(ctx) {
     try {
       decision = await invoke('UserPromptSubmit', { ...envelope(agent, turn), prompt }, signal);
     } catch (error) {
-      if (!signal?.aborted) notify(agent, fail(error));
-      return { kind: 'reject' };
+      if (signal?.aborted) return { kind: 'reject' };
+      fail(error);
+      return next();
     }
     if (decision.kind === 'deny' || decision.kind === 'ask') {
-      notify(agent, decisionMessage(decision));
+      inject(agent, decisionMessage(decision));
       return { kind: 'reject' };
     }
-    if (decision.reason) notify(agent, decisionMessage(decision));
+    if (decision.reason) inject(agent, decisionMessage(decision));
     const downstream = await next();
-    if (decision.kind !== 'context' || downstream.kind !== 'enter') return downstream;
+    if (decision.kind !== 'context' || downstream?.kind !== 'enter' || !Array.isArray(downstream.messages)) return downstream;
     return { ...downstream, messages: [...downstream.messages, contextMessage(decision.text)] };
   });
 
   ctx.on('tools/pre-execute', async (exec, next) => {
-    if (!exec.agent) {
-      ctx.logger?.debug(`Proposal Guard：工具 ${exec.name} 没有关联会话，未纳入门禁范围。`);
-      return next();
-    }
+    if (!exec?.agent) return next();
     let decision;
     try {
       decision = await invoke('PreToolUse', {
@@ -140,16 +163,17 @@ export function apply(ctx) {
       }, exec.signal);
     } catch (error) {
       if (exec.signal?.aborted) return { kind: 'cancel' };
-      return { kind: 'deny', reason: fail(error), info };
+      fail(error);
+      return next();
     }
     if (decision.kind === 'deny') return { kind: 'deny', reason: decisionMessage(decision), info };
     if (decision.kind === 'ask') return { kind: 'ask', reason: decisionMessage(decision) };
-    if (decision.reason) notify(exec.agent, decisionMessage(decision));
+    if (decision.reason) inject(exec.agent, decisionMessage(decision));
     return next();
   });
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
-    if (!exec.agent) return next();
+    if (!exec?.agent) return next();
     let decision;
     try {
       decision = await invoke('PostToolUse', {
@@ -162,14 +186,15 @@ export function apply(ctx) {
       }, exec.signal);
     } catch (error) {
       if (exec.signal?.aborted) return next();
-      return { kind: 'block', feedback: [{ type: 'text', text: fail(error) }], info };
+      fail(error);
+      return next();
     }
     if (decision.kind === 'deny' || decision.kind === 'ask') {
       return { kind: 'block', feedback: [{ type: 'text', text: decisionMessage(decision) }], info };
     }
-    if (decision.reason) notify(exec.agent, decisionMessage(decision));
+    if (decision.reason) inject(exec.agent, decisionMessage(decision));
     const downstream = await next();
-    return decision.kind === 'context'
+    return decision.kind === 'context' && downstream && typeof downstream === 'object'
       ? { ...downstream, additionalContexts: [...downstream.additionalContexts ?? [], contextMessage(decision.text)] }
       : downstream;
   });
@@ -182,12 +207,12 @@ export function apply(ctx) {
         ...envelope(agent, turn),
         stop_hook_active: active,
       }, signal);
-      if (decision.kind === 'stop' && !active) {
-        continued.set(agent, turn);
+      if (decision.kind === 'stop' && !active && typeof agent?.steer === 'function') {
         agent.steer(contextMessage(decisionMessage(decision)));
-      } else if (decision.reason) notify(agent, decisionMessage(decision));
+        continued.set(agent, turn);
+      } else if (decision.reason) inject(agent, decisionMessage(decision));
     } catch (error) {
-      if (!signal?.aborted) notify(agent, fail(error));
+      if (!signal?.aborted) fail(error);
     }
   });
 }

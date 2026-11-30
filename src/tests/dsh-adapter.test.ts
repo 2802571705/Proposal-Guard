@@ -104,6 +104,28 @@ test('pre-execute 与 post-execute 保持中间件签名', async () => {
   assert.equal(handlers.get('tools/post-execute')?.length, 3);
 });
 
+test('DSH 配置和 Hook 故障保留宿主的问答与工具结果', async (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-guard-dsh-offline-'));
+  const original = process.env.PROPOSAL_GUARD_HOOK;
+  process.env.PROPOSAL_GUARD_HOOK = path.join(cwd, 'missing.cjs');
+  t.after(() => {
+    if (original === undefined) delete process.env.PROPOSAL_GUARD_HOOK;
+    else process.env.PROPOSAL_GUARD_HOOK = original;
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+  const handlers = register(await loadAdapter(), { logger: {} });
+  const agent = { session: { header: { id: 'offline', cwd } } };
+  const step = { kind: 'enter', messages: [] };
+  const messages = [{ role: 'user', content: [{ type: 'text', text: '普通问题' }] }];
+  assert.equal(await handlers.get('agent/pre-step')!({ agent, messages, turn: 1 }, () => step), step);
+  const exec = { name: 'Read', callId: 'read-1', arguments: {}, agent };
+  const allowed = { kind: 'allow' };
+  assert.equal(await handlers.get('tools/pre-execute')!(exec, () => allowed), allowed);
+  const result = { kind: 'pass' };
+  assert.equal(await handlers.get('tools/post-execute')!(exec, undefined, () => result), result);
+  await handlers.get('agent/turn-stopping')!({ agent, turn: 1 });
+});
+
 test('原生协议保留 next_action，Stop 未完成只发提示', () => {
   const deny = { kind: 'deny', reason: '门禁拒绝', next_action: '运行 verify --final' } as const;
   assert.deepEqual(codexOutput('PreToolUse', deny), { decision: 'block', reason: '门禁拒绝\n下一步：运行 verify --final' });

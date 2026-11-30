@@ -51,7 +51,7 @@ try {
   const reason = `门禁执行失败：${message}`;
   if (host && (eventName || host === 'dsh')) {
     const decision = {
-      kind: eventName === 'Stop' || eventName === 'SessionStart' ? 'incomplete' : 'deny',
+      kind: host === 'dsh' || eventName === 'Stop' || eventName === 'SessionStart' ? 'incomplete' : 'deny',
       reason,
       next_action: '运行 proposal-guard doctor 查看宿主状态，修复错误后重试。',
     } as const;
