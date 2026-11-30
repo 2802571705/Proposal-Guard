@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { hookPath, install, installHash, uninstall } from '../install/install.js';
 import { sha256 } from '../core/util.js';
 
@@ -120,4 +122,37 @@ test('DSH 重装及卸载保留已有同名依赖、模块目录和插件数据'
   assert.deepEqual(JSON.parse(fs.readFileSync(packageFile, 'utf8')), original);
   assert.equal(fs.readFileSync(path.join(link, 'keep.txt'), 'utf8'), 'module');
   assert.equal(fs.readFileSync(data, 'utf8'), 'plugin data');
+});
+
+test('安装后续宿主失败时恢复已修改的 Claude 配置', () => {
+  const home = path.join(scratch, 'rollback');
+  const settings = path.join(home, '.claude', 'settings.json');
+  const profile = path.join(home, '.dsh', 'profiles', 'desktop', 'package.json');
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.mkdirSync(path.dirname(profile), { recursive: true });
+  fs.writeFileSync(settings, '{"userOption": true}');
+  fs.writeFileSync(profile, '{malformed');
+
+  assert.throws(() => install({ host: 'all', home, register: false }), /DSH profile/);
+  assert.equal(fs.readFileSync(settings, 'utf8'), '{"userOption": true}');
+  assert.equal(fs.existsSync(`${settings}.proposal-guard.bak`), false);
+  assert.equal(fs.existsSync(path.join(home, '.codex', 'proposal-guard', 'ownership.json')), false);
+});
+
+test('Shell 可以从包含空格和引号的路径调用 Hook，并保留退出码', async () => {
+  const dist = path.join(scratch, "Hook's $workspace & test");
+  const installer = path.join(dist, 'install', 'install.js');
+  for (const file of [installer, path.join(dist, 'core', 'util.js')]) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const source = new URL(`../${path.relative(dist, file).replaceAll('\\', '/')}`, import.meta.url);
+    fs.copyFileSync(source, file);
+  }
+  fs.writeFileSync(path.join(dist, 'hook.js'), "console.log(process.argv.slice(2).join(' ')); process.exit(2);\n");
+  const { hookCommand } = await import(pathToFileURL(installer).href) as typeof import('../install/install.js');
+  const command = hookCommand('codex');
+  const run = process.platform === 'win32'
+    ? spawnSync('cmd.exe', ['/d', '/s', '/c', command], { encoding: 'utf8' })
+    : spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' });
+  assert.equal(run.stdout.trim(), '--host codex');
+  assert.equal(run.status, 2);
 });

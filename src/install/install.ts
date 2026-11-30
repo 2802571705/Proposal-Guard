@@ -80,8 +80,8 @@ class Changes {
       else {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         const temporary = `${file}.${process.pid}.proposal-guard.tmp`;
+        fs.writeFileSync(temporary, value, { mode: status?.mode, flag: 'wx' });
         try {
-          fs.writeFileSync(temporary, value, { mode: status?.mode, flag: 'wx' });
           fs.renameSync(temporary, file);
         } finally {
           fs.rmSync(temporary, { force: true });
@@ -102,6 +102,11 @@ class Changes {
     this.undo.push(() => fs.unlinkSync(file));
   }
 
+  unlink(file: string, target: string): void {
+    fs.unlinkSync(file);
+    this.undo.push(() => fs.symlinkSync(target, file, process.platform === 'win32' ? 'junction' : 'dir'));
+  }
+
   rollback(): string[] {
     const failures: string[] = [];
     for (const undo of this.undo.reverse()) {
@@ -114,6 +119,7 @@ class Changes {
 interface HookOwnership {
   createdFile: boolean;
   createdHooks: boolean;
+  emptyEvents: string[];
   entries: Hooks;
 }
 
@@ -124,7 +130,12 @@ function updateHooks(file: string, host: Host, installing: boolean, changes: Cha
   if (!installing && !original && !prior) return false;
   const data: Record<string, unknown> = original?.toString('utf8').trim() ? JSON.parse(original.toString('utf8')) : {};
   const hooks = { ...((data.hooks ?? {}) as Hooks) };
-  const next: HookOwnership = prior ?? { createdFile: !original, createdHooks: data.hooks === undefined, entries: {} };
+  const next: HookOwnership = prior ?? {
+    createdFile: !original,
+    createdHooks: data.hooks === undefined,
+    emptyEvents: Object.keys(hooks).filter((event) => hooks[event]?.length === 0),
+    entries: {},
+  };
   const entries: Hooks = {};
   const quote = process.platform === 'win32' ? '"' : '';
   const legacyCommand = `${quote}${process.execPath}${quote} ${quote}${HOOK}${quote} --host ${host}`;
@@ -143,7 +154,7 @@ function updateHooks(file: string, host: Host, installing: boolean, changes: Cha
         entries[event] = [block];
       }
     }
-    if (kept.length) hooks[event] = kept;
+    if (kept.length || next.emptyEvents?.includes(event)) hooks[event] = kept;
     else if (position !== -1) delete hooks[event];
   }
   const updated = !isDeepStrictEqual(before, hooks);
@@ -173,8 +184,19 @@ type OwnedFiles = Record<string, string>;
 const CODEX_FILES = ['.claude-plugin/marketplace.json', '.codex-plugin/plugin.json', 'hooks/codex-hooks.json'];
 const DSH_FILES = ['hooks.json', 'config.json', 'plugin/package.json', 'plugin/index.js', 'plugin/lib/index.js'];
 
-function installFile(changes: Changes, root: string, name: string, content: Buffer, owned: OwnedFiles): void {
+function managedPath(root: string, name: string): string {
   const file = path.join(root, name);
+  let dir = path.dirname(file);
+  for (;;) {
+    const status = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (status && !status.isDirectory()) throw new Error(`不能通过非普通目录管理插件文件 ${dir}`);
+    if (dir === root) return file;
+    dir = path.dirname(dir);
+  }
+}
+
+function installFile(changes: Changes, root: string, name: string, content: Buffer, owned: OwnedFiles): void {
+  const file = managedPath(root, name);
   const before = fs.existsSync(file) ? fs.readFileSync(file) : undefined;
   if (before && !owned[name] && before.equals(content)) return;
   if (before && sha256(before) !== owned[name]) throw new Error(`已存在未受管理的文件 ${file}`);
@@ -189,8 +211,9 @@ function jsonBytes(value: unknown): Buffer {
 function removeFiles(changes: Changes, root: string, names: string[], owned: OwnedFiles, removed: string[]): void {
   const directories = new Set<string>();
   for (const name of names) {
-    const file = path.join(root, name);
-    if (!owned[name] || !fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() || sha256(fs.readFileSync(file)) !== owned[name]) continue;
+    if (!owned[name]) continue;
+    const file = managedPath(root, name);
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() || sha256(fs.readFileSync(file)) !== owned[name]) continue;
     changes.replace(file, undefined);
     removed.push(file);
     for (let dir = path.dirname(file); dir !== root; dir = path.dirname(dir)) directories.add(dir);
@@ -270,23 +293,31 @@ function codexCli(home: string, args: string[]): string {
   });
 }
 
+function codexMarketplace(home: string): { name: string; root: string } | undefined {
+  const { marketplaces } = JSON.parse(codexCli(home, ['plugin', 'marketplace', 'list', '--json'])) as {
+    marketplaces: Array<{ name: string; root: string }>;
+  };
+  return marketplaces.find(({ name }) => name === 'proposal-guard');
+}
+
+function codexPluginInstalled(home: string): boolean {
+  const { installed } = JSON.parse(codexCli(home, ['plugin', 'list', '--json', '--marketplace', 'proposal-guard'])) as {
+    installed: Array<{ pluginId: string }>;
+  };
+  return installed.some(({ pluginId }) => pluginId === 'proposal-guard@proposal-guard');
+}
+
 function registerCodex(root: string, home: string, ownership: CodexOwnership, notes: string[]): void {
   const file = path.join(root, 'ownership.json');
   try {
-    const { marketplaces } = JSON.parse(codexCli(home, ['plugin', 'marketplace', 'list', '--json'])) as {
-      marketplaces: Array<{ name: string; root: string }>;
-    };
-    const existing = marketplaces.find(({ name }) => name === 'proposal-guard');
+    const existing = codexMarketplace(home);
     if (existing && path.resolve(existing.root) !== root) throw new Error('存在其他同名 codex marketplace');
     if (!existing) {
       codexCli(home, ['plugin', 'marketplace', 'add', root]);
       ownership.marketplace = true;
       writeJson(file, ownership);
     }
-    const { installed } = JSON.parse(codexCli(home, ['plugin', 'list', '--json', '--marketplace', 'proposal-guard'])) as {
-      installed: unknown[];
-    };
-    if (!installed.length) {
+    if (!codexPluginInstalled(home)) {
       codexCli(home, ['plugin', 'add', 'proposal-guard@proposal-guard']);
       ownership.plugin = true;
       writeJson(file, ownership);
@@ -376,7 +407,7 @@ function wireDshProfile(home: string, target: string, name: string, ownership: D
 }
 
 function uninstallDsh(home: string, dir: string, name: string, changes: Changes, removed: string[]): void {
-  const file = path.join(dir, 'ownership.json');
+  const file = managedPath(dir, 'ownership.json');
   const ownership = readJsonIfExists<DshOwnership>(file);
   if (!ownership) return;
   const target = path.join(dir, 'plugin');
@@ -406,7 +437,7 @@ function uninstallDsh(home: string, dir: string, name: string, changes: Changes,
       }
     }
     if (wiring.link && pointsAt(link, target)) {
-      fs.unlinkSync(link);
+      changes.unlink(link, target);
       removed.push(link);
     }
     delete ownership.profiles[name];
@@ -444,7 +475,7 @@ export function install(opts: InstallOptions): InstallResult {
         const codexDir = codexHome(opts, home);
         const root = path.join(codexDir, 'proposal-guard');
         step = '写入 Codex 插件 ' + root;
-        const file = path.join(root, 'ownership.json');
+        const file = managedPath(root, 'ownership.json');
         const ownership = readJsonIfExists<CodexOwnership>(file) ?? { files: {} };
         files.push(...writeCodexPlugin(root, ownership, changes));
         changes.json(file, ownership);
@@ -452,11 +483,11 @@ export function install(opts: InstallOptions): InstallResult {
       } else {
         const root = path.join(home, '.dsh', 'proposal-guard');
         step = '写入 DSH 插件 ' + root;
-        const file = path.join(root, 'ownership.json');
+        const file = managedPath(root, 'ownership.json');
         const ownership = readJsonIfExists<DshOwnership>(file) ?? { files: {}, profiles: {} };
         const source = path.resolve(HERE, '..', '..', 'hosts', 'dsh');
         const documents = [
-          jsonBytes({ host: 'dsh', hook: HOOK, events: ['agent/session-start', 'agent/pre-step', 'tools/pre-execute', 'tools/post-execute', 'agent/turn-stopping'] }),
+          jsonBytes({ host: 'dsh', hook: HOOK, events: ['agent/created', 'agent/pre-step', 'tools/pre-execute', 'tools/post-execute', 'agent/turn-stopping'] }),
           jsonBytes({ hookPath: HOOK }),
         ];
         for (const [index, name] of DSH_FILES.entries()) {
@@ -497,24 +528,33 @@ export function uninstall(opts: InstallOptions): string[] {
   if ((opts.host === 'all' || opts.host === 'codex') && !opts.project) {
     const codexDir = codexHome(opts, home);
     const root = path.join(codexDir, 'proposal-guard');
-    const file = path.join(root, 'ownership.json');
+    const file = managedPath(root, 'ownership.json');
     const ownership = readJsonIfExists<CodexOwnership>(file);
     if (ownership) {
       try {
-        if (ownership.plugin) {
+        const configured = fs.existsSync(path.join(codexDir, 'config.toml'));
+        const marketplace = configured || ownership.marketplace || ownership.plugin ? codexMarketplace(codexDir) : undefined;
+        const sameRoot = marketplace && path.resolve(marketplace.root) === root;
+        const installed = sameRoot && codexPluginInstalled(codexDir);
+        if (installed && ownership.plugin) {
           codexCli(codexDir, ['plugin', 'remove', 'proposal-guard@proposal-guard']);
           ownership.plugin = false;
           writeJson(file, ownership);
           removed.push('codex plugin proposal-guard@proposal-guard');
         }
-        if (ownership.marketplace) {
+        let retained = sameRoot;
+        if (sameRoot && ownership.marketplace && !codexPluginInstalled(codexDir)) {
           codexCli(codexDir, ['plugin', 'marketplace', 'remove', 'proposal-guard']);
           ownership.marketplace = false;
           writeJson(file, ownership);
           removed.push('codex marketplace proposal-guard');
+          retained = false;
         }
-        removeFiles(changes, root, CODEX_FILES, ownership.files, removed);
-        changes.replace(file, undefined);
+        if (retained) removed.push(`保留仍由 Codex marketplace 使用的插件目录 ${root}`);
+        else {
+          removeFiles(changes, root, CODEX_FILES, ownership.files, removed);
+          changes.replace(file, undefined);
+        }
       } catch (error) {
         removed.push('Codex 卸载未完成：' + String(error));
       }
@@ -522,7 +562,15 @@ export function uninstall(opts: InstallOptions): string[] {
   }
   if (opts.host === 'all' || opts.host === 'dsh') {
     const dir = path.join(home, '.dsh', 'proposal-guard');
-    uninstallDsh(home, dir, opts.profile ?? process.env.DSH_PROFILE ?? 'desktop', changes, removed);
+    const dshChanges = new Changes();
+    const dshRemoved: string[] = [];
+    try {
+      uninstallDsh(home, dir, opts.profile ?? process.env.DSH_PROFILE ?? 'desktop', dshChanges, dshRemoved);
+      removed.push(...dshRemoved);
+    } catch (error) {
+      const failures = dshChanges.rollback();
+      removed.push(`DSH 卸载未完成（${dir}）：${String(error)}`, ...failures);
+    }
   }
   return removed;
 }
