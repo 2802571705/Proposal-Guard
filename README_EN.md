@@ -5,11 +5,11 @@
 
 # Proposal Guard
 
-Proposal Guard coordinates local proposal reviews across Claude Code, Codex and DeepSeek Harness (DSH). It binds research, claims, evidence, reviews, the verdict and the Git index to a proposal version. See the [workflow and CLI reference](docs/workflow.md) for field names and recovery steps.
+Proposal Guard connects design decisions to research evidence and independent review. A design verdict identifies the reviewed proposal. Implementation proposals can separately reconcile the staged Git tree and the actual commit.
 
 ## Install
 
-Node.js 22 or later and Git are required. Build from the Proposal Guard source checkout.
+Node.js 22 or later is required. Git is needed for implementation delivery. Build the source checkout:
 
 ```sh
 npm ci
@@ -17,40 +17,23 @@ npm run build
 node dist/cli.js install --host claude
 ```
 
-For project installation, call the built CLI by absolute path from the target project.
+For project installation, run the built CLI by absolute path from the target project. In Codex, trust the project and review the new hooks through `/hooks`.
 
-| Host | Global installation | Project installation |
+| Host | Global | Project |
 | --- | --- | --- |
-| Claude Code | `~/.claude/settings.json` | `--project` writes `.claude/settings.json` |
-| Codex | Local marketplace under `$CODEX_HOME/proposal-guard`, defaulting to `~/.codex/proposal-guard` | `--project` writes `.codex/hooks.json` in a trusted project |
-| DSH | Profile selected by `--profile`, `DSH_PROFILE`, then `desktop` | DSH installation remains profile-scoped |
+| Claude Code | Claude user settings | `.claude/settings.json` at the worktree root |
+| Codex | Local marketplace and plugin | `.codex/hooks.json` at the worktree root |
+| DeepSeek Harness | Profile selected by `--profile`, `DSH_PROFILE`, then `desktop` | Project installation skips the DSH user profile |
 
-Review and trust Codex hooks in `/hooks` or the desktop settings. `--no-register` skips the global Codex marketplace registration. Restart DSH to load the plugin. The installer preserves existing DSH dependencies or modules with the same name and reports when it skips wiring.
+Uninstall with the same host and scope flags. The installer keeps configurations whose ownership is unknown or whose user changes would be lost. The result distinguishes written configuration, registration and hook trust.
 
-Run `uninstall` with the same host, project and profile flags. The installer records its own changes and keeps backups. Uninstallation only reverts unchanged entries that the installer owns. Legacy global registrations without ownership records require manual inspection.
+## Use
 
-## Quick start
+1. Run `start --kind design` for a design or `--kind implementation` for implementation. In a host session, send `proposal-guard: start design` or `proposal-guard: attach <id>` to opt the current turn into the workflow.
+2. Choose research depth based on the uncertainties and record material at the returned path. Write the design pack, run `review`, and give reviewers the frozen directory and review instructions.
+3. Use `verdict` to record the design decision. For implementation, stage the intended code after implementing, run `verify --final`, then reconcile the actual commit receipt.
+4. Use `review-report` to export original materials, assessments and dispositions as JSON. Use `archive` for a completed or cancelled proposal.
 
-1. Run `doctor --host <host> --probe`. Attempt the indicated write using the real host's file-editing tool, then run `doctor --host <host> --confirm <nonce>` after you see it denied.
-2. Run `start`. Capture and read source material using `evidence fetch`, `evidence import` and `evidence read`. Compare three sources in `.proposal-guard/research.json`, then run `advance --to design`.
-3. Write `.proposal-guard/designs/design.yaml` and run `review`. Have two reviewers add their records for the frozen version in the returned review directory.
-4. Stage the intended files. Run `verdict --status limited` or `verdict --status approved`, then `verify --final` and a standalone `git commit -m "…"`.
-5. Follow the CLI instructions to re-review and reconcile changes to the design, reviews, evidence, worktree or index.
+Ordinary turns and unrelated commits follow the host's normal flow. Design approval, Git delivery and observed host enforcement have separate results. The five axes support diagnosis. Source quality, actual reviewer isolation and statistical calibration require external evidence.
 
-[Workflow, commands and data formats](docs/workflow.md) · [Design and implementation status](docs/design.md) · [Changelog](CHANGELOG.md) · [Research archive](research/archive/)
-
-## Limits
-
-Coverage depends on which editing, Git and turn events the host sends to its hooks. Command aliases, other tools, external processes and manual commands have separate coverage. Codex maps internal confirmation requests to a block. DSH requests turn continuation through its host interface. Doctor results apply to the observed host, build and write path.
-
-The ledger and the participants share a local permission boundary. Source reliability, reviewer independence and statistical calibration of the five axes require external evidence. Legacy state and verdict files remain readable as historical records. After upgrading, use `start` for a new proposal or the CLI's explicit recovery command for a blocked legacy proposal.
-
-## Development
-
-```sh
-npm run check
-npm run build
-npm test
-```
-
-[中文](README.md) · [MIT](LICENSE)
+[Workflow and CLI](docs/workflow.md) · [Agent Skill](skills/proposal-guard/SKILL.md) · [Changelog](CHANGELOG.md) · [Design status](docs/design.md) · [中文](README.md) · [MIT](LICENSE)

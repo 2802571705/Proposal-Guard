@@ -1,7 +1,7 @@
 {
   "name": "proposal-guard",
-  "version": "0.2.0",
-  "description": "Cross-host design proposal gate for Claude Code, Codex, and DSH.",
+  "version": "0.3.0",
+  "description": "Evidence-backed design proposals, structured reviews, and optional Git delivery.",
   "type": "module",
   "bin": {
     "proposal-guard": "./dist/cli.js"
@@ -13,7 +13,12 @@
   "files": [
     "dist",
     "hosts",
-    "README.md"
+    "README.md",
+    "README_EN.md",
+    "CHANGELOG.md",
+    "assets/proposal-guard-banner.png",
+    "docs",
+    "skills"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

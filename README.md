@@ -5,11 +5,11 @@
 
 # Proposal Guard
 
-Proposal Guard 为 Claude Code、Codex 和 DeepSeek Harness（DSH）提供本地提案流程。它把现有方案调研、设计主张、证据、评审、裁决与 Git 暂存区绑定到同一个提案版本。详细格式和失败处理见[工作流与 CLI](docs/workflow.md)。
+Proposal Guard 用研究证据和独立评审支持设计决策。设计裁决记录获准的提案版本。需要交付代码时，再核对 Git 暂存树和实际提交。
 
 ## 安装
 
-需要 Node.js 22 或更新版本，以及 Git。在 Proposal Guard 源码目录中构建。
+需要 Node.js 22 或更新版本。Git 只用于实施提案的交付核对。在源码目录运行：
 
 ```sh
 npm ci
@@ -17,40 +17,23 @@ npm run build
 node dist/cli.js install --host claude
 ```
 
-在目标项目中运行项目级安装时，通过绝对路径调用已构建的 CLI。
+项目级安装可在目标项目中用已构建 CLI 的绝对路径运行。Codex 需要在受信任的工作区使用 `/hooks` 审阅并信任新 Hook。
 
-| 宿主 | 全局安装 | 项目级安装 |
+| 宿主 | 全局 | 项目级 |
 | --- | --- | --- |
-| Claude Code | `~/.claude/settings.json` | `--project` 写入 `.claude/settings.json` |
-| Codex | `$CODEX_HOME/proposal-guard`，默认 `~/.codex/proposal-guard`，通过本地 marketplace 注册 | `--project` 写入受信任项目的 `.codex/hooks.json` |
-| DSH | 当前 profile，选择顺序为 `--profile`、`DSH_PROFILE`、`desktop` | DSH 始终按 profile 安装 |
+| Claude Code | Claude 用户设置 | 仓库根目录的 `.claude/settings.json` |
+| Codex | 本地 marketplace 和插件 | 仓库根目录的 `.codex/hooks.json` |
+| DeepSeek Harness | 由 `--profile`、`DSH_PROFILE` 或 `desktop` 选择 | 项目级安装跳过 DSH 用户 profile |
 
-Codex 在 CLI 的 `/hooks` 或桌面设置中审阅并信任 Hook。`--no-register` 仅跳过全局 Codex marketplace 注册。DSH 重启后装配插件。遇到现有同名 DSH 依赖或模块时，安装器保留原内容并报告跳过的接线。
+卸载使用安装时的范围和宿主参数。归属不明或已被修改的配置会保留。安装响应分开报告配置、插件注册及待信任状态。
 
-卸载使用相同的 `--host`、`--project` 和 `--profile` 参数。安装器记录自己添加的配置并保留原始备份。卸载只撤销归属明确且未被修改的项目。旧版未记录归属的全局插件需要人工核对。
+## 使用
 
-## 快速开始
+1. 运行 `start --kind design` 创建纯设计提案，或用 `--kind implementation` 创建实施提案。在宿主中可以发送 `proposal-guard: start design` 或 `proposal-guard: attach <id>`，把当前轮次明确纳入流程。
+2. 按关键不确定性选择调研深度，在返回路径记录研究材料。写设计包并运行 `review`。评审者使用冻结目录中的材料和评审说明。
+3. 用 `verdict` 记录设计裁决。纯设计到此完成。实施提案在实现后暂存文件，运行 `verify --final`，再从实际 Git 提交收取并核对提交凭证。
+4. 用 `review-report` 导出含原始材料、评审意见和处置的 JSON。对已取消或完成的提案可运行 `archive`。
 
-1. 在实际宿主会话中完成 `doctor --host <宿主> --probe` 和 `doctor --host <宿主> --confirm <nonce>` 写入挑战。
-2. 运行 `start` 创建提案。用 `evidence fetch`、`evidence import` 和 `evidence read` 保存并交付原文，在 `.proposal-guard/research.json` 比较三个来源。运行 `advance --to design`。
-3. 将设计写入 `.proposal-guard/designs/design.yaml`。运行 `review`，请两名评审者针对输出目录中的冻结版本各写一份评审记录。
-4. 暂存计划提交的文件，运行 `verdict --status limited` 或 `verdict --status approved`。通过后运行 `verify --final`，再执行独立的 `git commit -m "…"`。
-5. 如果设计、评审、证据、工作树或暂存区变更，按 CLI 提示重新评审和对账。
+普通会话和普通提交保持原工作流。设计裁决、Git 交付和宿主探针分别报告。Doctor 只验证实际观察到的宿主写入路径。五轴用于识别主张扩张风险，来源可靠性、评审者信息隔离和统计校准需要外部证据。
 
-[工作流、命令和数据格式](docs/workflow.md) · [目标设计与实现状态](docs/design.md) · [版本记录](CHANGELOG.md) · [历史研究材料](research/archive/)
-
-## 限制
-
-门禁覆盖宿主交付给 Hook 的文件编辑、Git 命令和结束轮次事件。其他工具链、命令别名、外部进程和人工命令的覆盖取决于宿主。Codex 将内部人工确认请求映射为阻断。DSH 的结束轮次通过宿主续行接口处理。Doctor 的结果只覆盖所探测的宿主、构建和写入路径。
-
-本地账本与参与者处在同一权限边界。来源可靠性、评审者实际独立性和五轴尺度的统计校准需要外部证据。旧版状态和裁决保留供查阅。升级后使用 `start` 创建新提案，或用 CLI 提示的显式恢复命令处理旧版阻塞状态。
-
-## 开发
-
-```sh
-npm run check
-npm run build
-npm test
-```
-
-[English](README_EN.md) · [MIT](LICENSE)
+[工作流与 CLI](docs/workflow.md) · [Agent Skill](skills/proposal-guard/SKILL.md) · [更新记录](CHANGELOG.md) · [目标设计与实现状态](docs/design.md) · [English](README_EN.md) · [MIT](LICENSE)
