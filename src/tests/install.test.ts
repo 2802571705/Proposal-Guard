@@ -5,11 +5,11 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { hookPath, install, installHash, uninstall } from '../install/install.js';
-import { sha256 } from '../core/util.js';
+import { installationDigest } from '../core/health.js';
 
 const scratch = path.resolve('.scratch', `test-home-${process.pid}`);
 
-test('Claude 安装保留用户原有 hook 且写入五个事件', () => {
+test('Claude 安装保留用户原有 Hook 并登记成功和失败结果', () => {
   fs.rmSync(scratch, { recursive: true, force: true });
   fs.mkdirSync(path.join(scratch, '.claude'), { recursive: true });
   fs.writeFileSync(
@@ -22,7 +22,7 @@ test('Claude 安装保留用户原有 hook 且写入五个事件', () => {
   };
   assert.equal(claude.hooks['PreToolUse']!.length, 2);
   assert.ok(JSON.stringify(claude.hooks['PreToolUse']![0]).includes('echo proposal-guard'));
-  assert.deepEqual(Object.keys(claude.hooks).sort(), ['PostToolUse', 'PreToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+  assert.deepEqual(Object.keys(claude.hooks).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit']);
   const backup = path.join(scratch, '.claude', 'settings.json.proposal-guard.bak');
   const original = fs.readFileSync(backup, 'utf8');
   install({ host: 'claude', home: scratch });
@@ -35,16 +35,19 @@ test('Claude 安装保留用户原有 hook 且写入五个事件', () => {
   assert.ok(JSON.stringify(after.hooks['PreToolUse']![0]).includes('echo proposal-guard'));
 });
 
-test('Codex 项目安装只写入项目 hooks.json', () => {
+test('Codex 项目安装从子目录定位项目根并只写入项目 hooks.json', () => {
   const home = path.join(scratch, 'project-home');
   const project = path.join(scratch, 'project');
-  fs.mkdirSync(project, { recursive: true });
+  const nested = path.join(project, 'nested');
+  fs.mkdirSync(nested, { recursive: true });
+  assert.equal(spawnSync('git', ['init', '-q', project]).status, 0);
   const cwd = process.cwd();
   try {
-    process.chdir(project);
+    process.chdir(nested);
     const result = install({ host: 'codex', home, project: true, register: false });
     const file = path.join(project, '.codex', 'hooks.json');
     assert.ok(result.files.includes(file));
+    assert.equal(result.status.codex, 'trust-required');
     assert.ok(fs.existsSync(file));
     assert.equal(fs.existsSync(path.join(home, '.codex', 'proposal-guard')), false);
     uninstall({ host: 'codex', home, project: true });
@@ -72,6 +75,8 @@ test('Codex 安装写出插件包、marketplace 与 PreToolUse matcher', () => {
   assert.equal(marketplace.plugins[0]?.name, 'proposal-guard');
   assert.equal(marketplace.plugins[0]?.source, './');
   assert.equal(result.install_hash, installHash());
+  assert.deepEqual(result.hosts, []);
+  assert.equal(result.status.codex, 'files-only');
 });
 
 test('DSH 安装接入 profile 的依赖、bundles 与 junction', () => {
@@ -97,8 +102,55 @@ test('DSH 安装接入 profile 的依赖、bundles 与 junction', () => {
   assert.equal(fs.existsSync(target), false);
 });
 
-test('安装哈希与 doctor 使用同一份 hook 文件', () => {
-  assert.equal(installHash(), sha256(fs.readFileSync(hookPath())));
+test('安装器与 Doctor 共享构建哈希和分宿主指纹', () => {
+  const home = path.join(scratch, 'fingerprint');
+  const result = install({ host: 'claude', home });
+  const claude = installationDigest('claude', process.cwd(), { home });
+  const codex = installationDigest('codex', process.cwd(), { home });
+  assert.equal(installHash(), installationDigest());
+  assert.equal(result.fingerprints.claude, claude);
+  fs.appendFileSync(path.join(home, '.claude', 'settings.json'), '\n');
+  assert.notEqual(installationDigest('claude', process.cwd(), { home }), claude);
+  assert.equal(installationDigest('codex', process.cwd(), { home }), codex);
+});
+
+test('项目级 all 跳过 DSH 用户 profile，卸载时也保留用户安装', () => {
+  const project = path.join(scratch, 'project-all');
+  const home = path.join(scratch, 'all-home');
+  const profile = path.join(home, '.dsh', 'profiles', 'desktop', 'package.json');
+  fs.mkdirSync(path.dirname(profile), { recursive: true });
+  fs.writeFileSync(profile, '{}');
+  fs.mkdirSync(project, { recursive: true });
+  assert.equal(spawnSync('git', ['init', '-q', project]).status, 0);
+  install({ host: 'dsh', home });
+  const before = fs.readFileSync(profile, 'utf8');
+  const cwd = process.cwd();
+  try {
+    process.chdir(project);
+    assert.deepEqual(install({ host: 'all', home, project: true }).hosts, ['claude', 'codex']);
+    uninstall({ host: 'all', home, project: true });
+    assert.equal(fs.readFileSync(profile, 'utf8'), before);
+  } finally {
+    process.chdir(cwd);
+  }
+});
+
+test('Claude 迁移旧 Hook，修改后的 Hook 与所有权在卸载后保留', () => {
+  const home = path.join(scratch, 'claude-migrate');
+  const file = path.join(home, '.claude', 'settings.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const quote = process.platform === 'win32' ? '"' : '';
+  const command = `${quote}${process.execPath}${quote} ${quote}${hookPath()}${quote} --host claude`;
+  fs.writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command, timeout: 600 }] }] } }));
+  const installed = install({ host: 'claude', home });
+  assert.ok(installed.notes.some(note => note.includes('已迁移 Stop')));
+  const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(config.hooks.Stop.length, 1);
+  config.hooks.Stop[0].hooks[0].timeout = 55;
+  fs.writeFileSync(file, JSON.stringify(config));
+  assert.ok(uninstall({ host: 'claude', home }).some(note => note.includes('保留已修改的 Stop')));
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).hooks.Stop[0].hooks[0].timeout, 55);
+  assert.ok(fs.existsSync(`${file}.proposal-guard.json`));
 });
 
 test('DSH 重装及卸载保留已有同名依赖、模块目录和插件数据', () => {
@@ -124,6 +176,22 @@ test('DSH 重装及卸载保留已有同名依赖、模块目录和插件数据'
   assert.equal(fs.readFileSync(data, 'utf8'), 'plugin data');
 });
 
+test('DSH 卸载保留由其他 profile 独立链接的插件', () => {
+  const home = path.join(scratch, 'dsh-external-profile');
+  const name = '@proposal-assistant/dsh-gate';
+  const profile = path.join(home, '.dsh', 'profiles', 'desktop', 'package.json');
+  fs.mkdirSync(path.dirname(profile), { recursive: true });
+  fs.writeFileSync(profile, '{}');
+  install({ host: 'dsh', home });
+  const plugin = path.join(home, '.dsh', 'proposal-guard', 'plugin');
+  const external = path.join(home, '.dsh', 'profiles', 'external', 'node_modules', name);
+  fs.mkdirSync(path.dirname(external), { recursive: true });
+  fs.symlinkSync(plugin, external, process.platform === 'win32' ? 'junction' : 'dir');
+  const removed = uninstall({ host: 'dsh', home });
+  assert.ok(removed.some(note => note.includes('external')));
+  assert.ok(fs.existsSync(path.join(external, 'index.js')));
+});
+
 test('安装后续宿主失败时恢复已修改的 Claude 配置', () => {
   const home = path.join(scratch, 'rollback');
   const settings = path.join(home, '.claude', 'settings.json');
@@ -142,7 +210,7 @@ test('安装后续宿主失败时恢复已修改的 Claude 配置', () => {
 test('Shell 可以从包含空格和引号的路径调用 Hook，并保留退出码', async () => {
   const dist = path.join(scratch, "Hook's $workspace & test");
   const installer = path.join(dist, 'install', 'install.js');
-  for (const file of [installer, path.join(dist, 'core', 'util.js')]) {
+  for (const file of [installer, ...['util', 'health', 'trigger'].map(name => path.join(dist, 'core', name + '.js'))]) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const source = new URL(`../${path.relative(dist, file).replaceAll('\\', '/')}`, import.meta.url);
     fs.copyFileSync(source, file);

@@ -5,13 +5,16 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import type { Host } from '../types.js';
-import { readJsonIfExists, sha256, writeJson } from '../core/util.js';
+import { projectPaths, readJsonIfExists, sha256, withLock, writeJson } from '../core/util.js';
+import {
+  claudeConfigHome, CODEX_PLUGIN_FILES as CODEX_FILES, codexConfigHome, codexPluginCache,
+  DSH_INSTALL_FILES as DSH_FILES, DSH_PACKAGE as PLUGIN_PACKAGE, installationDigest,
+} from '../core/health.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.resolve(HERE, '..', 'hook.js');
-const PLUGIN_PACKAGE = '@proposal-assistant/dsh-gate';
-
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'];
+const HOOK_TIMEOUT_SECONDS = 60;
 
 export interface InstallOptions {
   host: Host | 'all';
@@ -25,6 +28,8 @@ export interface InstallResult {
   hosts: Host[];
   files: string[];
   install_hash: string;
+  fingerprints: Partial<Record<Host, string>>;
+  status: Partial<Record<Host, 'configured' | 'trust-required' | 'files-only' | 'registration-failed' | 'out-of-scope'>>;
   notes: string[];
 }
 
@@ -33,7 +38,7 @@ export function hookPath(): string {
 }
 
 export function installHash(): string {
-  return sha256(fs.readFileSync(HOOK));
+  return installationDigest();
 }
 
 export function hookCommand(host: Host): string {
@@ -53,7 +58,7 @@ function entry(host: Host, matcher?: string) {
       {
         type: 'command',
         command: hookCommand(host),
-        timeout: 600,
+        timeout: HOOK_TIMEOUT_SECONDS,
       },
     ],
   };
@@ -61,8 +66,10 @@ function entry(host: Host, matcher?: string) {
   return block;
 }
 
-function projectFile(home: string, host: Host, project: boolean, name: string): string {
-  return project ? path.join(process.cwd(), `.${host}`, name) : path.join(home, `.${host}`, name);
+function hookConfigFile(opts: InstallOptions, home: string, host: 'claude' | 'codex'): string {
+  const root = opts.project ? path.join(projectPaths(process.cwd()).root, `.${host}`)
+    : claudeConfigHome(home, opts.home === undefined);
+  return path.join(root, host === 'claude' ? 'settings.json' : 'hooks.json');
 }
 
 type Hooks = Record<string, unknown[]>;
@@ -70,7 +77,7 @@ type Hooks = Record<string, unknown[]>;
 class Changes {
   private undo: Array<() => void> = [];
 
-  replace(file: string, content: Buffer | undefined): void {
+  replace(file: string, content: Buffer | undefined, mode?: number): void {
     const status = fs.lstatSync(file, { throwIfNoEntry: false });
     if (status && !status.isFile()) throw new Error(`不能修改非普通文件 ${file}`);
     const before = status ? fs.readFileSync(file) : undefined;
@@ -80,7 +87,7 @@ class Changes {
       else {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         const temporary = `${file}.${process.pid}.proposal-guard.tmp`;
-        fs.writeFileSync(temporary, value, { mode: status?.mode, flag: 'wx' });
+        fs.writeFileSync(temporary, value, { mode: mode ?? status?.mode, flag: 'wx' });
         try {
           fs.renameSync(temporary, file);
         } finally {
@@ -123,7 +130,12 @@ interface HookOwnership {
   entries: Hooks;
 }
 
-function updateHooks(file: string, host: Host, installing: boolean, changes: Changes): boolean {
+function entryCommands(block: unknown): string[] {
+  if (!block || typeof block !== 'object' || !('hooks' in block) || !Array.isArray(block.hooks)) return [];
+  return block.hooks.flatMap(hook => typeof hook?.command === 'string' ? [hook.command] : []);
+}
+
+function updateHooks(file: string, host: Host, installing: boolean, changes: Changes, notes: string[]): boolean {
   const ownershipFile = `${file}.proposal-guard.json`;
   const prior = readJsonIfExists<HookOwnership>(ownershipFile);
   const original = fs.existsSync(file) ? fs.readFileSync(file) : undefined;
@@ -140,33 +152,51 @@ function updateHooks(file: string, host: Host, installing: boolean, changes: Cha
   const quote = process.platform === 'win32' ? '"' : '';
   const legacyCommand = `${quote}${process.execPath}${quote} ${quote}${HOOK}${quote} --host ${host}`;
   const before = { ...hooks };
-  for (const event of EVENTS) {
+  const events = host === 'claude' ? [...EVENTS, 'PostToolUseFailure'] : EVENTS;
+  for (const event of events) {
     const matcher = event === 'PreToolUse' ? '*' : undefined;
-    const legacy = { ...(matcher && { matcher }), hooks: [{ type: 'command', command: legacyCommand, timeout: 600 }] };
-    const owned = prior?.entries[event]?.[0] ?? (!prior ? legacy : undefined);
+    const legacy = [legacyCommand, hookCommand(host)].map(command => ({
+      ...(matcher && { matcher }), hooks: [{ type: 'command', command, timeout: 600 }],
+    }));
+    const owned = prior?.entries[event]?.[0];
     const kept = [...(hooks[event] ?? [])];
-    const position = owned === undefined ? -1 : kept.findLastIndex((block) => isDeepStrictEqual(block, owned));
+    const position = kept.findLastIndex(block => owned !== undefined && isDeepStrictEqual(block, owned));
     if (position !== -1) kept.splice(position, 1);
-    if (installing) {
+    const commands = new Set([legacyCommand, hookCommand(host), ...entryCommands(owned)]);
+    const edited = position === -1 && kept.some(block => entryCommands(block).some(command => commands.has(command)) &&
+      !legacy.some(candidate => isDeepStrictEqual(candidate, block)) &&
+      !isDeepStrictEqual(block, entry(host, matcher)));
+    if (edited) {
+      notes.push(`保留已修改的 ${event} Hook（${file}）。恢复原定义后可重新运行安装或卸载。`);
+      if (owned !== undefined) entries[event] = [owned];
+    } else if (installing) {
       const block = entry(host, matcher);
-      if (!kept.some((userBlock) => isDeepStrictEqual(userBlock, block))) {
+      const legacyPosition = kept.findLastIndex(candidate => legacy.some(previous => isDeepStrictEqual(candidate, previous)));
+      if (legacyPosition !== -1) {
+        kept.splice(legacyPosition, 1, block);
+        entries[event] = [block];
+        notes.push(`已迁移 ${event} 的旧版 Hook（${file}）。`);
+      } else if (!kept.some((userBlock) => isDeepStrictEqual(userBlock, block))) {
         kept.push(block);
         entries[event] = [block];
       }
+    } else if (!prior) {
+      const legacyPosition = kept.findLastIndex(candidate => legacy.some(previous => isDeepStrictEqual(candidate, previous)));
+      if (legacyPosition !== -1) kept.splice(legacyPosition, 1);
     }
     if (kept.length || next.emptyEvents?.includes(event)) hooks[event] = kept;
-    else if (position !== -1) delete hooks[event];
+    else if (kept.length !== (hooks[event]?.length ?? 0)) delete hooks[event];
   }
   const updated = !isDeepStrictEqual(before, hooks);
   if (updated) {
     const backup = `${file}.proposal-guard.bak`;
-    if (original && installing && !fs.existsSync(backup)) changes.replace(backup, original);
+    if (original && installing && !fs.existsSync(backup)) changes.replace(backup, original, 0o600);
     if (Object.keys(hooks).length || !next.createdHooks) data.hooks = hooks;
     else delete data.hooks;
     if (!installing && next.createdFile && !Object.keys(data).length) changes.replace(file, undefined);
     else changes.json(file, data);
   }
-  if (installing) changes.json(ownershipFile, { ...next, entries });
+  if (installing || Object.keys(entries).length) changes.json(ownershipFile, { ...next, entries });
   else if (prior) changes.replace(ownershipFile, undefined);
   return updated;
 }
@@ -181,9 +211,6 @@ function codexHookDocument(): unknown {
 }
 
 type OwnedFiles = Record<string, string>;
-const CODEX_FILES = ['.claude-plugin/marketplace.json', '.codex-plugin/plugin.json', 'hooks/codex-hooks.json'];
-const DSH_FILES = ['hooks.json', 'config.json', 'plugin/package.json', 'plugin/index.js', 'plugin/lib/index.js'];
-
 function managedPath(root: string, name: string): string {
   const file = path.join(root, name);
   let dir = path.dirname(file);
@@ -213,8 +240,17 @@ function removeFiles(changes: Changes, root: string, names: string[], owned: Own
   for (const name of names) {
     if (!owned[name]) continue;
     const file = managedPath(root, name);
-    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() || sha256(fs.readFileSync(file)) !== owned[name]) continue;
+    const status = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!status) {
+      delete owned[name];
+      continue;
+    }
+    if (!status.isFile() || sha256(fs.readFileSync(file)) !== owned[name]) {
+      removed.push(`保留已修改的插件文件 ${file}。恢复原文件后可重新卸载。`);
+      continue;
+    }
     changes.replace(file, undefined);
+    delete owned[name];
     removed.push(file);
     for (let dir = path.dirname(file); dir !== root; dir = path.dirname(dir)) directories.add(dir);
   }
@@ -300,14 +336,25 @@ function codexMarketplace(home: string): { name: string; root: string } | undefi
   return marketplaces.find(({ name }) => name === 'proposal-guard');
 }
 
-function codexPluginInstalled(home: string): boolean {
+function codexPluginInstalled(home: string, requireEnabled = false): boolean {
   const { installed } = JSON.parse(codexCli(home, ['plugin', 'list', '--json', '--marketplace', 'proposal-guard'])) as {
-    installed: Array<{ pluginId: string }>;
+    installed: Array<{ pluginId: string; enabled?: boolean }>;
   };
-  return installed.some(({ pluginId }) => pluginId === 'proposal-guard@proposal-guard');
+  return installed.some(({ pluginId, enabled }) =>
+    pluginId === 'proposal-guard@proposal-guard' && (!requireEnabled || enabled !== false));
 }
 
-function registerCodex(root: string, home: string, ownership: CodexOwnership, notes: string[]): void {
+function codexCacheMatches(root: string, home: string): boolean {
+  const manifest = readJsonIfExists<{ version: string }>(path.join(root, '.codex-plugin', 'plugin.json'));
+  if (!manifest) return false;
+  const installed = path.join(codexPluginCache(home), manifest.version);
+  return CODEX_FILES.filter(name => name !== '.claude-plugin/marketplace.json').every(name => {
+    const file = path.join(installed, name);
+    return fs.existsSync(file) && fs.readFileSync(file).equals(fs.readFileSync(path.join(root, name)));
+  });
+}
+
+function registerCodex(root: string, home: string, ownership: CodexOwnership, notes: string[]): boolean {
   const file = path.join(root, 'ownership.json');
   try {
     const existing = codexMarketplace(home);
@@ -317,14 +364,23 @@ function registerCodex(root: string, home: string, ownership: CodexOwnership, no
       ownership.marketplace = true;
       writeJson(file, ownership);
     }
-    if (!codexPluginInstalled(home)) {
+    const installed = codexPluginInstalled(home);
+    if (installed && !codexPluginInstalled(home, true)) throw new Error('Codex 中的插件当前由用户停用');
+    if (!installed || !codexCacheMatches(root, home)) {
       codexCli(home, ['plugin', 'add', 'proposal-guard@proposal-guard']);
-      ownership.plugin = true;
-      writeJson(file, ownership);
+      if (!installed) {
+        ownership.plugin = true;
+        writeJson(file, ownership);
+      }
     }
-    notes.push('已在 codex 中启用插件；首次运行需在 /hooks 中确认信任。');
+    if (!codexPluginInstalled(home, true) || !codexCacheMatches(root, home)) {
+      throw new Error('无法确认 Codex 已载入当前插件文件');
+    }
+    notes.push('Codex 已注册且缓存为当前版本，请在 /hooks 中确认信任。');
+    return true;
   } catch (error) {
     notes.push(`Codex 插件文件已写入，注册未完成（marketplace 由本次安装管理：${ownership.marketplace === true}）：${String(error)}`);
+    return false;
   }
 }
 
@@ -359,18 +415,18 @@ function pointsAt(link: string, target: string): boolean {
     && path.resolve(path.dirname(link), fs.readlinkSync(link)) === target;
 }
 
-function wireDshProfile(home: string, target: string, name: string, ownership: DshOwnership, changes: Changes, notes: string[]): string[] {
+function wireDshProfile(home: string, target: string, name: string, ownership: DshOwnership, changes: Changes, notes: string[]): string[] | undefined {
   const { pkgFile, link } = dshProfile(home, name);
   const pkg = readJsonIfExists<DshProfile>(pkgFile);
   if (!pkg) {
     notes.push('未找到 DSH profile ' + name + '，已准备插件文件，跳过自动接线。');
-    return [];
+    return undefined;
   }
   const dependency = pkg.dependencies?.[PLUGIN_PACKAGE];
   const linkExists = fs.lstatSync(link, { throwIfNoEntry: false });
   if ((dependency !== undefined && dependency !== 'link:' + target) || (linkExists && !pointsAt(link, target))) {
     notes.push('DSH profile ' + name + ' 已有同名依赖或模块，保留现有插件接线。');
-    return [];
+    return undefined;
   }
   const bundles = pkg.dsh?.profile?.bundles;
   const original = Object.hasOwn(ownership.profiles, name) ? ownership.profiles[name] : undefined;
@@ -397,7 +453,7 @@ function wireDshProfile(home: string, target: string, name: string, ownership: D
   }
   if (dependency === undefined || !bundles?.includes(PLUGIN_PACKAGE)) {
     const backup = pkgFile + '.proposal-guard.bak';
-    if (!fs.existsSync(backup)) changes.replace(backup, fs.readFileSync(pkgFile));
+    if (!fs.existsSync(backup)) changes.replace(backup, fs.readFileSync(pkgFile), 0o600);
     changes.json(pkgFile, pkg);
     files.push(pkgFile);
   }
@@ -442,37 +498,71 @@ function uninstallDsh(home: string, dir: string, name: string, changes: Changes,
     }
     delete ownership.profiles[name];
   }
-  if (Object.keys(ownership.profiles).length) changes.json(file, ownership);
-  else {
+  const profiles = path.join(home, '.dsh', 'profiles');
+  const profileNames = fs.existsSync(profiles) ? fs.readdirSync(profiles, { withFileTypes: true })
+    .filter(item => item.isDirectory() || item.isSymbolicLink()).map(item => item.name) : [];
+  const linkedProfiles = profileNames.filter(profile => {
+    const { pkgFile, link } = dshProfile(home, profile);
+    if (pointsAt(link, target)) return true;
+    let pkg: DshProfile | null;
+    try {
+      pkg = readJsonIfExists<DshProfile>(pkgFile);
+    } catch (error) {
+      // A malformed manifest cannot load a dependency. Its existing junction was checked above.
+      if (error instanceof SyntaxError) return false;
+      throw error;
+    }
+    const dependency = pkg?.dependencies?.[PLUGIN_PACKAGE];
+    return !!dependency?.startsWith('link:') &&
+      path.resolve(path.dirname(pkgFile), dependency.slice('link:'.length)) === target;
+  });
+  if (Object.keys(ownership.profiles).length || linkedProfiles.length) {
+    changes.json(file, ownership);
+    if (linkedProfiles.length) removed.push(`保留仍被 DSH profile 使用的插件文件：${linkedProfiles.join('、')}`);
+  } else {
     removeFiles(changes, dir, DSH_FILES, ownership.files, removed);
-    changes.replace(file, undefined);
+    if (Object.keys(ownership.files).length) changes.json(file, ownership);
+    else changes.replace(file, undefined);
   }
 }
 
-function codexHome(opts: InstallOptions, home: string): string {
-  return path.resolve((opts.home === undefined && process.env.CODEX_HOME) || path.join(home, '.codex'));
+function hostLocks<T>(opts: InstallOptions, operation: (home: string) => T): T {
+  const home = path.resolve(opts.home ?? os.homedir());
+  const request = opts.host === 'all' ? ['claude', 'codex', 'dsh'] as const : [opts.host];
+  const locks = request.filter(host => host !== 'dsh' || !opts.project).map(host => {
+    if (host === 'dsh') return path.join(home, '.dsh', 'proposal-guard.lock');
+    if (host === 'codex' && !opts.project) return path.join(codexConfigHome(home, opts.home === undefined), 'proposal-guard.lock');
+    return path.join(path.dirname(hookConfigFile(opts, home, host)), 'proposal-guard.lock');
+  }).sort();
+  return locks.reduceRight<() => T>((next, lock) => () => withLock(lock, next), () => operation(home))();
 }
 
 export function install(opts: InstallOptions): InstallResult {
-  const home = path.resolve(opts.home ?? os.homedir());
-  const hosts: Host[] = opts.host === 'all' ? ['claude', 'codex', 'dsh'] : [opts.host];
+  return hostLocks(opts, home => installLocked(opts, home));
+}
+
+function installLocked(opts: InstallOptions, home: string): InstallResult {
+  const requested: Host[] = opts.host === 'all' ? ['claude', 'codex', 'dsh'] : [opts.host];
   const files: string[] = [];
   const notes: string[] = [];
+  const fingerprints: InstallResult['fingerprints'] = {};
+  const status: InstallResult['status'] = {};
   const changes = new Changes();
   let codex: { root: string; home: string; ownership: CodexOwnership } | undefined;
   let step = '读取 Hook 文件';
   let install_hash: string;
   try {
     install_hash = installHash();
-    for (const host of hosts) {
+    for (const host of requested) {
       if (host === 'claude' || (host === 'codex' && opts.project)) {
-        const file = projectFile(home, host, opts.project ?? false, host === 'claude' ? 'settings.json' : 'hooks.json');
+        const file = hookConfigFile(opts, home, host);
         step = '合并 ' + file;
-        updateHooks(file, host, true, changes);
+        updateHooks(file, host, true, changes, notes);
         files.push(file);
+        status[host] = host === 'codex' ? 'trust-required' : 'configured';
         if (host === 'codex') notes.push('已写入 Codex 项目 Hook；信任项目并在 /hooks 中确认新增 Hook。');
       } else if (host === 'codex') {
-        const codexDir = codexHome(opts, home);
+        const codexDir = codexConfigHome(home, opts.home === undefined);
         const root = path.join(codexDir, 'proposal-guard');
         step = '写入 Codex 插件 ' + root;
         const file = managedPath(root, 'ownership.json');
@@ -480,7 +570,13 @@ export function install(opts: InstallOptions): InstallResult {
         files.push(...writeCodexPlugin(root, ownership, changes));
         changes.json(file, ownership);
         codex = { root, home: codexDir, ownership };
+        status.codex = 'files-only';
       } else {
+        if (opts.project) {
+          status.dsh = 'out-of-scope';
+          notes.push('项目级安装仅适用于 Claude 和 Codex。DSH 通过用户 profile 安装。');
+          continue;
+        }
         const root = path.join(home, '.dsh', 'proposal-guard');
         step = '写入 DSH 插件 ' + root;
         const file = managedPath(root, 'ownership.json');
@@ -497,7 +593,9 @@ export function install(opts: InstallOptions): InstallResult {
         }
         const profile = opts.profile ?? process.env.DSH_PROFILE ?? 'desktop';
         step = '接入 DSH profile ' + path.join(home, '.dsh', 'profiles', profile);
-        files.push(...wireDshProfile(home, path.join(root, 'plugin'), profile, ownership, changes, notes));
+        const wired = wireDshProfile(home, path.join(root, 'plugin'), profile, ownership, changes, notes);
+        files.push(...(wired ?? []));
+        status.dsh = wired ? 'configured' : 'files-only';
         changes.json(file, ownership);
       }
     }
@@ -508,25 +606,32 @@ export function install(opts: InstallOptions): InstallResult {
   }
   if (codex) {
     if (opts.register === false) notes.push('已跳过 codex 注册（--no-register）。');
-    else registerCodex(codex.root, codex.home, codex.ownership, notes);
+    else status.codex = registerCodex(codex.root, codex.home, codex.ownership, notes) ? 'trust-required' : 'registration-failed';
   }
-  return { hosts, files, install_hash, notes };
+  const hosts = requested.filter(host => status[host] === 'configured' || status[host] === 'trust-required');
+  for (const host of requested) {
+    if (status[host] !== 'out-of-scope') fingerprints[host] = installationDigest(host, process.cwd(), { home: opts.home });
+  }
+  return { hosts, files, install_hash, fingerprints, status, notes };
 }
 
 export function uninstall(opts: InstallOptions): string[] {
-  const home = path.resolve(opts.home ?? os.homedir());
+  return hostLocks(opts, home => uninstallLocked(opts, home));
+}
+
+function uninstallLocked(opts: InstallOptions, home: string): string[] {
   const removed: string[] = [];
   const changes = new Changes();
   if (opts.host === 'all' || opts.host === 'claude') {
-    const file = projectFile(home, 'claude', opts.project ?? false, 'settings.json');
-    if (updateHooks(file, 'claude', false, changes)) removed.push(file);
+    const file = hookConfigFile(opts, home, 'claude');
+    if (updateHooks(file, 'claude', false, changes, removed)) removed.push(file);
   }
   if ((opts.host === 'all' || opts.host === 'codex') && opts.project) {
-    const file = projectFile(home, 'codex', true, 'hooks.json');
-    if (updateHooks(file, 'codex', false, changes)) removed.push(file);
+    const file = hookConfigFile(opts, home, 'codex');
+    if (updateHooks(file, 'codex', false, changes, removed)) removed.push(file);
   }
   if ((opts.host === 'all' || opts.host === 'codex') && !opts.project) {
-    const codexDir = codexHome(opts, home);
+    const codexDir = codexConfigHome(home, opts.home === undefined);
     const root = path.join(codexDir, 'proposal-guard');
     const file = managedPath(root, 'ownership.json');
     const ownership = readJsonIfExists<CodexOwnership>(file);
@@ -553,14 +658,15 @@ export function uninstall(opts: InstallOptions): string[] {
         if (retained) removed.push(`保留仍由 Codex marketplace 使用的插件目录 ${root}`);
         else {
           removeFiles(changes, root, CODEX_FILES, ownership.files, removed);
-          changes.replace(file, undefined);
+          if (Object.keys(ownership.files).length) changes.json(file, ownership);
+          else changes.replace(file, undefined);
         }
       } catch (error) {
         removed.push('Codex 卸载未完成：' + String(error));
       }
     }
   }
-  if (opts.host === 'all' || opts.host === 'dsh') {
+  if ((opts.host === 'all' || opts.host === 'dsh') && !opts.project) {
     const dir = path.join(home, '.dsh', 'proposal-guard');
     const dshChanges = new Changes();
     const dshRemoved: string[] = [];
