@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProjectState, Stage } from '../types.js';
-import { now, readJsonIfExists, writeJson } from './util.js';
+import { now, readJsonIfExists, uuid, writeJson } from './util.js';
 
 const ORDER: Stage[] = ['idle', 'research', 'design', 'audit', 'review', 'commit', 'approved', 'limited'];
 
@@ -10,6 +10,7 @@ export function initialState(): ProjectState {
     version: 1,
     stage: 'idle',
     round: 1,
+    proposal_id: null,
     design_hash: null,
     design_path: null,
     blocked_reason: null,
@@ -44,11 +45,20 @@ export function advance(state: ProjectState, to: Stage): ProjectState {
 }
 
 export function failToDesign(state: ProjectState, reason: string): ProjectState {
-  const round = state.stage === 'design' ? state.round : state.round + 1;
+  const round = state.round + 1;
+  const revised = { ...state, design_hash: null, design_path: null, blocked_reason: reason, failure_stage: state.stage, round };
   if (round > 3) {
-    return { ...state, stage: 'blocked', blocked_reason: reason, failure_stage: 'review', round };
+    return { ...revised, stage: 'blocked' };
   }
-  return { ...state, stage: 'design', blocked_reason: reason, failure_stage: 'review', round };
+  return { ...revised, stage: 'design' };
+}
+
+export function beginProposal(state: ProjectState): ProjectState {
+  const legacy = !state.proposal_id && state.stage !== 'blocked';
+  if (state.blocked_reason === 'paused' || (!legacy && !['idle', 'approved', 'limited'].includes(state.stage))) {
+    throw new Error(`当前阶段 ${state.stage} 不能启动新提案`);
+  }
+  return { ...initialState(), stage: 'research', proposal_id: uuid() };
 }
 
 export function designSnapshotPath(designsDir: string, hash: string): string {

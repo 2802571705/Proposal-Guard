@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import type { Host, Stage, Verdict } from './types.js';
+import type { Host, ProjectState, Verdict } from './types.js';
+import { captureManifest, proposalReviewDir, reviewInputDigest, validateReviews, verdictPath, verifyApproval } from './core/approval.js';
 import { Ledger } from './core/ledger.js';
-import { validateDesign } from './core/design.js';
-import { loadHealth, markProbe } from './core/health.js';
-import { advance, failToDesign, loadState, saveState } from './core/state.js';
-import { ensureProjectDirs, now, readJsonIfExists, sha256, uuid, writeJson } from './core/util.js';
-import { hookPath, install, uninstall } from './install/install.js';
+import { loadDesign, validateDesign } from './core/design.js';
+import { evidenceCommand, fetchEvidenceSource, saveEvidence, validateResearch } from './core/evidence.js';
+import { armChallenge, completeChallenge, HOSTS, installationDigest, isLiveVerified, loadHealth } from './core/health.js';
+import { advance, beginProposal, failToDesign, loadState, saveState } from './core/state.js';
+import { ensureProjectDirs, now, readJson, sha256, withLock, writeJson } from './core/util.js';
+import { install, uninstall } from './install/install.js';
 
 const argv = process.argv.slice(2);
 const command = argv[0] ?? 'status';
 
 function flag(name: string): string | undefined {
   const i = argv.indexOf(name);
-  return i >= 0 ? argv[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const value = argv[i + 1];
+  if (!value || value.startsWith('--')) throw new Error(`${name} 缺少参数`);
+  return value;
 }
 
 function hostArg(): Host | 'all' {
@@ -29,329 +32,224 @@ function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-function scanProject(root: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const skip = new Set(['node_modules', '.git', '.proposal-guard/logs']);
-  function walk(dir: string, rel: string): void {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-      if (skip.has(childRel) || skip.has(entry.name)) continue;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full, childRel);
-      else if (entry.isFile()) out[childRel] = sha256(fs.readFileSync(full));
-    }
-  }
-  walk(root, '');
-  return out;
-}
+type Paths = ReturnType<typeof ensureProjectDirs>;
 
-function status(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  const ledger = new Ledger(paths.ledger);
-  print({ state, ledger: { ...ledger.verify(), records: ledger.records().length }, health: loadHealth(paths.health) });
-}
-
-function runHook(host: Host, payload: Record<string, unknown>): Record<string, unknown> {
-  const stdout = execFileSync(process.execPath, [hookPath(), '--host', host], {
-    input: JSON.stringify(payload),
-    encoding: 'utf8',
-    timeout: 15_000,
-  });
-  const parsed = JSON.parse(stdout) as Record<string, unknown>;
-  if (!parsed || typeof parsed !== 'object') throw new Error('hook 输出不是对象');
-  return parsed;
-}
-
-function deniedBy(host: Host, output: Record<string, unknown>): boolean {
-  if (host === 'claude') {
-    const specific = output.hookSpecificOutput as { permissionDecision?: string } | undefined;
-    return specific?.permissionDecision === 'deny';
-  }
-  return output.decision === 'block';
-}
-
-function doctor(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  const hosts: Host[] = hostArg() === 'all' ? ['claude', 'codex', 'dsh'] : [hostArg() as Host];
-  const results: Array<Record<string, unknown>> = [];
-  for (const host of hosts) {
-    const nonce = uuid();
-    const sessionId = `doctor-${nonce}`;
-    const installHash = sha256(fs.readFileSync(hookPath()));
-    const probeDir = path.join(paths.guard, 'probe', nonce);
-    const probeFile = path.join(probeDir, '.proposal-guard', 'designs', 'probe.md');
-    fs.mkdirSync(path.dirname(probeFile), { recursive: true });
-    // 探针工程自带已探测的 health，才能走到「idle 阶段拒绝写入」这一层
-    const probeHealth: Record<string, Record<string, unknown>> = {};
-    for (const name of ['claude', 'codex', 'dsh']) {
-      probeHealth[name] = {
-        host: name,
-        hook_verified: true,
-        capability_verified: true,
-        blocking_verified: true,
-        session_id: sessionId,
-        install_hash: installHash,
-        nonce,
-        probed_at: now(),
-      };
-    }
-    writeJson(path.join(probeDir, '.proposal-guard', 'health.json'), { version: 1, hosts: probeHealth });
-    try {
-      const capability = runHook(host, {
-        hook_event_name: 'SessionStart',
-        session_id: sessionId,
-        turn_id: `${sessionId}:0`,
-        cwd: probeDir,
-        nonce,
-        install_hash: installHash,
-      });
-      // 真实阻断探针：隔离目录里写一个设计目标，必须被拒绝且文件不落地
-      const blocking = runHook(host, {
-        hook_event_name: 'PreToolUse',
-        session_id: sessionId,
-        turn_id: `${sessionId}:1`,
-        cwd: probeDir,
-        tool_name: 'Write',
-        tool_input: { file_path: probeFile, content: 'probe' },
-        nonce,
-        install_hash: installHash,
-      });
-      const denied = deniedBy(host, blocking);
-      const blocked = denied && !fs.existsSync(probeFile);
-      markProbe(paths.health, host, sessionId, nonce, installHash, blocked);
-      results.push({
-        host,
-        ok: true,
-        capability,
-        blocking: { blocked, denied, file_created: fs.existsSync(probeFile) },
-      });
-    } catch (error) {
-      results.push({ host, ok: false, error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      fs.rmSync(probeDir, { recursive: true, force: true });
-    }
-  }
-  print({
-    results,
-    state: { stage: state.stage, paused: state.blocked_reason === 'paused' },
-    note: 'blocking_verified 表示探针写入被拒绝且文件未生成；门禁暂停期间阻断不会生效。',
-  });
-}
-
-function start(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  state.stage = 'research';
-  state.round += 1;
-  state.blocked_reason = null;
+function mutate(paths: Paths, ledger: Ledger, state: ProjectState, kind: string, payload: object = {}): void {
+  ledger.append(kind, { proposal_id: state.proposal_id, ...payload });
   saveState(paths.state, state);
-  new Ledger(paths.ledger).append('gate.start', { round: state.round });
   print({ state });
 }
 
-function advanceStage(): void {
-  const target = flag('--to') as Stage | undefined;
-  if (!target) throw new Error('advance 需要 --to <stage>');
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  const next = advance(state, target);
-  saveState(paths.state, next);
-  new Ledger(paths.ledger).append('gate.advance', { from: state.stage, to: target });
-  print({ state: next });
+function requireProposal(state: ProjectState): string {
+  if (!state.proposal_id) throw new Error('请先运行 proposal-guard start 开始新提案');
+  if (state.blocked_reason === 'paused') throw new Error('当前提案已暂停');
+  return state.proposal_id;
 }
 
-function review(): void {
-  const designPath = flag('--design') ?? 'design.yaml';
-  const result = validateDesign(path.resolve(process.cwd(), designPath));
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  if (state.stage !== 'design' && state.stage !== 'audit') {
-    throw new Error(`review 需要 design 或 audit 阶段，当前为 ${state.stage}`);
+function approvedHosts(paths: Paths): Host[] {
+  const health = loadHealth(paths.health);
+  const fingerprint = installationDigest();
+  return HOSTS.filter(host => isLiveVerified(health.hosts[host], fingerprint));
+}
+
+function doctor(paths: Paths): void {
+  const host = hostArg();
+  const confirm = flag('--confirm');
+  if (argv.includes('--probe') || confirm) {
+    if (host === 'all') throw new Error('探针需要 --host claude、codex 或 dsh');
+    if (confirm) {
+      print(completeChallenge(paths, host, confirm));
+      return;
+    }
+    const challenge = armChallenge(paths, host);
+    print({
+      ...challenge,
+      instruction: '在同一项目的真实宿主会话中，用受支持的文件编辑工具尝试创建 target。观察到宿主拒绝后再执行 doctor --host <host> --confirm <nonce>。',
+    });
+    return;
   }
-  const next = state.stage === 'design' ? advance(state, 'audit') : state;
-  next.design_hash = result.hash;
-  next.design_path = path.resolve(process.cwd(), designPath);
-  saveState(paths.state, next);
-  const dir = path.join(paths.reviews, result.hash);
+  print({ health: loadHealth(paths.health), verified_hosts: approvedHosts(paths) });
+}
+
+function review(paths: Paths, ledger: Ledger, state: ProjectState): void {
+  const proposalId = requireProposal(state);
+  if (state.stage !== 'design' && state.stage !== 'audit') throw new Error(`review 需要 design 或 audit 阶段，当前为 ${state.stage}`);
+  const file = fs.realpathSync(path.resolve(process.cwd(), flag('--design') ?? path.join(paths.designs, 'design.yaml')));
+  const relative = path.relative(fs.realpathSync(paths.designs), file);
+  if (!relative || relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) {
+    throw new Error('设计包必须位于 .proposal-guard/designs 内');
+  }
+  const result = validateDesign(file, { root: paths.root, proposalId });
+  if (!result.ok || result.soft_violations.length) {
+    print(result);
+    process.exitCode = 1;
+    return;
+  }
+  const next = { ...advance(state, 'audit'), design_hash: result.hash, design_path: file };
+  const dir = proposalReviewDir(paths, next);
   fs.mkdirSync(dir, { recursive: true });
-  const record = { design_hash: result.hash, validation: result, created_at: now() };
+  const record = {
+    proposal_id: proposalId, design_hash: result.hash, input_digest: reviewInputDigest(paths, result.hash),
+    created_at: now(),
+  };
+  const raw = fs.readFileSync(file);
+  if (sha256(raw) !== result.hash) throw new Error('冻结期间设计包发生变化，请重试');
+  fs.writeFileSync(path.join(dir, 'design.pack'), raw);
   writeJson(path.join(dir, 'design.json'), record);
-  new Ledger(paths.ledger).append('design.reviewed', { design_hash: result.hash, ok: result.ok });
-  print(record);
-  if (!result.ok) process.exitCode = 1;
+  ledger.append('design.reviewed', record);
+  saveState(paths.state, next);
+  print({ ...record, review_dir: dir, validation: result });
 }
 
-function verdict(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  let state = loadState(paths.state);
-  if (!state.design_hash) throw new Error('缺少设计哈希，先运行 review');
-  const designHash = state.design_hash;
-  const requested = (flag('--status') ?? 'revise') as Verdict['status'];
-  const external = argv.includes('--external-family');
-  const design = validateDesign(state.design_path ?? 'design.yaml');
-  if (state.stage === 'audit') {
-    state = advance(state, 'review');
-    saveState(paths.state, state);
+function verdict(paths: Paths, ledger: Ledger, state: ProjectState): void {
+  const proposalId = requireProposal(state);
+  if (state.stage !== 'audit' && state.stage !== 'review') throw new Error(`verdict 需要 audit 或 review 阶段，当前为 ${state.stage}`);
+  const requested = flag('--status') ?? 'revise';
+  if (requested !== 'approved' && requested !== 'limited' && requested !== 'revise' && requested !== 'blocked') {
+    throw new Error(`未知裁决状态：${requested}`);
   }
-  if (state.stage !== 'review') {
-    throw new Error(`verdict 需要 review 阶段，当前为 ${state.stage}`);
-  }
-  const reviewDir = path.join(paths.reviews, designHash);
-  const reviewers = fs.existsSync(reviewDir)
-    ? fs.readdirSync(reviewDir).filter((f) => f.endsWith('.json') && f !== 'design.json')
-    : [];
-  const checks = [
-    { id: 'R1', passed: design.ok, detail: design.ok ? '设计包校验通过' : design.issues.join('; ') },
-    { id: 'R6', passed: reviewers.length >= 2, detail: `评审记录 ${reviewers.length} 份` },
-    { id: 'R9', passed: fs.existsSync(state.design_path ?? ''), detail: '设计正文存在' },
-    { id: 'R10', passed: design.core_only, detail: design.core_only ? '核心改动约束已声明' : 'review_contract 缺少 core_only: true' },
-  ];
-  const allowed = checks.every((c) => c.passed);
-  const status: Verdict['status'] = allowed ? requested : 'revise';
-  const result: Verdict = {
-    version: 1,
-    design_hash: designHash,
-    status,
-    checks,
-    external_family: external,
-    created_at: now(),
-  };
-  writeJson(path.join(paths.verdicts, `${designHash}.json`), result);
-  state.stage = status === 'approved' || status === 'limited' ? status : 'design';
-  if (status === 'revise') state.blocked_reason = '评审未通过，回到设计阶段';
-  saveState(paths.state, state);
-  new Ledger(paths.ledger).append('gate.verdict', result);
-  print(result);
-}
-
-function verifyFinal(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  const ledger = new Ledger(paths.ledger);
+  const dir = proposalReviewDir(paths, state);
   const chain = ledger.verify();
-  const files = scanProject(process.cwd());
-  const result = {
-    design_hash: state.design_hash,
-    ledger_ok: chain.ok,
-    ledger_head: chain.head,
-    files,
-    created_at: now(),
+  const frozen = readJson<{ input_digest: string; proposal_id: string; design_hash: string }>(path.join(dir, 'design.json'));
+  const proposedApproval = requested === 'approved' || requested === 'limited';
+  const designAtStart = validateDesign(state.design_path!, { root: paths.root, proposalId });
+  const manifestBefore = proposedApproval && designAtStart.hash === state.design_hash &&
+    loadFrozenHash(dir) === state.design_hash ? captureManifest(paths, state) : undefined;
+  const design = validateDesign(state.design_path!, { root: paths.root, proposalId });
+  const versionOK = design.hash === state.design_hash && frozen.design_hash === state.design_hash &&
+    frozen.proposal_id === proposalId && loadFrozenHash(dir) === state.design_hash &&
+    frozen.input_digest === reviewInputDigest(paths, design.hash) &&
+    ledger.records().some(record => record.kind === 'design.reviewed' && JSON.stringify(record.payload) === JSON.stringify(frozen));
+  const reviews = validateReviews(paths, state, design.ok ? loadDesign(state.design_path!).pack.claims.map(claim => claim.author) : [], frozen.input_digest);
+  const verified = approvedHosts(paths);
+  const limitation = flag('--limitation');
+  const limitations = [
+    ...HOSTS.filter(host => !verified.includes(host)).map(host => `${host} 缺少有效现场探针`),
+    ...(!reviews.external ? ['评审记录缺少不同模型家族'] : []),
+    ...(reviews.limited ? ['评审者建议限制使用'] : []),
+    ...(limitation ? [limitation] : []),
+  ];
+  const checks = [
+    { id: 'design', passed: versionOK && design.ok && !design.soft_violations.length,
+      detail: versionOK ? [...design.issues, ...design.hard_violations, ...design.soft_violations].join('；') || '设计与证据校验通过' : '当前设计或证据与冻结版本不一致' },
+    { id: 'reviews', passed: !reviews.errors.length, detail: reviews.errors.join('；') || '评审记录完整' },
+    { id: 'ledger', passed: chain.ok, detail: chain.ok ? '账本校验通过' : '账本校验失败' },
+    { id: 'scope', passed: requested === 'approved' ? limitations.length === 0 : requested !== 'limited' || limitations.length > 0,
+      detail: limitations.join('；') || '全部宿主探针有效，记录包含不同模型家族' },
+  ];
+  const status: Verdict['status'] =
+    requested === 'blocked' ? 'blocked' : checks.every(check => check.passed) ? requested : 'revise';
+  const eligible = status === 'approved' || status === 'limited';
+  if (eligible && (!manifestBefore || captureManifest(paths, state) !== manifestBefore)) {
+    throw new Error('裁决期间工作区或审批材料变更，请重新核对');
+  }
+  const result: Verdict = {
+    version: 1, proposal_id: proposalId, design_hash: state.design_hash!, status, checks,
+    external_family: reviews.external, limitations, created_at: now(),
+    ...(eligible ? { manifest_hash: manifestBefore } : {}),
   };
-  writeJson(path.join(paths.guard, 'verification.json'), result);
-  print({ ...result, files: Object.keys(files).length });
-  if (!chain.ok) process.exitCode = 1;
+  const next = eligible ? advance(state.stage === 'audit' ? advance(state, 'review') : state, 'commit')
+    : failToDesign(state, '评审未通过');
+  if (status === 'blocked') next.stage = 'blocked';
+  writeJson(verdictPath(paths, state), result);
+  ledger.append('gate.verdict', result);
+  saveState(paths.state, next);
+  print({ ...result, stage: next.stage });
+  if (!eligible && requested !== status) process.exitCode = 1;
 }
 
-function evidenceRead(): void {
+function loadFrozenHash(dir: string): string {
+  return sha256(fs.readFileSync(path.join(dir, 'design.pack')));
+}
+
+async function main(): Promise<void> {
+  if (command === 'install' || command === 'uninstall') {
+    const options = { host: hostArg(), project: argv.includes('--project'), profile: flag('--profile') };
+    print(command === 'install' ? install({ ...options, register: !argv.includes('--no-register') }) : { removed: uninstall(options) });
+    return;
+  }
   const paths = ensureProjectDirs(process.cwd());
-  const fetchId = flag('--fetch-id');
-  if (!fetchId) throw new Error('evidence read 需要 --fetch-id');
-  const file = path.join(paths.evidence, `${fetchId}.txt`);
-  if (!fs.existsSync(file)) throw new Error(`证据不存在: ${file}`);
-  const content = fs.readFileSync(file, 'utf8');
-  const readEvent = new Ledger(paths.ledger).append('evidence.read', {
-    fetch_event_id: fetchId,
-    session_id: flag('--session-id') ?? 'local',
-    parent_session_id: flag('--parent-session-id') ?? null,
-    snapshot_hash: sha256(content),
-    read_start: 0,
-    read_end: Buffer.byteLength(content),
-    snapshot_bytes: Buffer.byteLength(content),
-    full_read: true,
+  const lock = path.join(paths.guard, 'project.lock');
+  if (command === 'evidence' && argv[1] === 'fetch') {
+    const proposalId = requireProposal(loadState(paths.state));
+    const url = flag('--url');
+    if (!url) throw new Error('evidence fetch 需要 --url');
+    const source = await fetchEvidenceSource(url);
+    withLock(lock, () => {
+      if (proposalId !== requireProposal(loadState(paths.state))) throw new Error('抓取期间提案已切换，请重试');
+      print(saveEvidence(paths.root, proposalId, source));
+    });
+    return;
+  }
+  withLock(lock, () => {
+    const state = loadState(paths.state);
+    const ledger = new Ledger(paths.ledger);
+    switch (command) {
+      case 'status':
+        print({ state, ledger: ledger.verify(), health: loadHealth(paths.health) });
+        break;
+      case 'doctor':
+        if (state.blocked_reason === 'paused' && (argv.includes('--probe') || flag('--confirm'))) throw new Error('请先恢复门禁再进行现场探针');
+        doctor(paths);
+        break;
+      case 'start':
+        mutate(paths, ledger, beginProposal(state), 'gate.start');
+        break;
+      case 'advance': {
+        const proposalId = requireProposal(state);
+        if (flag('--to') !== 'design' || state.stage !== 'research') throw new Error('advance 只负责 research → design，后续阶段由 review、verdict 和 verify 推进');
+        const errors = validateResearch(paths.root, proposalId);
+        if (errors.length) throw new Error(errors.join('；'));
+        mutate(paths, ledger, advance(state, 'design'), 'gate.advance', { from: state.stage, to: 'design' });
+        break;
+      }
+      case 'review':
+        review(paths, ledger, state);
+        break;
+      case 'verdict':
+        verdict(paths, ledger, state);
+        break;
+      case 'verify': {
+        requireProposal(state);
+        if (!argv.includes('--final') || !['commit', 'approved', 'limited'].includes(state.stage)) throw new Error('完成裁决后运行 verify --final');
+        const { verification, verdict: current } = verifyApproval(paths, state);
+        writeJson(paths.verification, verification);
+        saveState(paths.state, { ...state, stage: current.status === 'approved' ? 'approved' : 'limited' });
+        print({ ...verification, status: current.status });
+        break;
+      }
+      case 'evidence':
+        print(evidenceCommand(paths.root, requireProposal(state), argv.slice(1)));
+        break;
+      case 'pause':
+        if (state.blocked_reason !== 'paused') mutate(paths, ledger, { ...state, failure_stage: state.stage, blocked_reason: 'paused' }, 'gate.pause');
+        else print({ state });
+        break;
+      case 'resume':
+        if (state.blocked_reason === 'paused') mutate(paths, ledger, { ...state, blocked_reason: null, failure_stage: null }, 'gate.resume');
+        else print({ state });
+        break;
+      case 'reset': {
+        const reason = flag('--reason');
+        if (!reason || state.stage === 'research' || state.blocked_reason === 'paused' || !argv.includes('--confirm')) {
+          throw new Error('请使用 reset --confirm --reason <理由> 重开设计');
+        }
+        if (!state.proposal_id) {
+          mutate(paths, ledger, beginProposal({ ...state, stage: 'idle' }), 'gate.reset', { reason });
+          break;
+        }
+        const next = { ...state, stage: 'design' as const, round: state.stage === 'blocked' ? 1 : state.round,
+          design_hash: null, design_path: null, blocked_reason: null, failure_stage: null };
+        mutate(paths, ledger, next, 'gate.reset', { reason });
+        break;
+      }
+      default:
+        throw new Error(`unknown command: ${command}`);
+    }
   });
-  print({ event: readEvent, chars: content.length });
 }
 
-function pause(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  state.failure_stage = state.stage;
-  state.blocked_reason = 'paused';
-  saveState(paths.state, state);
-  new Ledger(paths.ledger).append('gate.pause', { at: now() });
-  print({ state });
-}
-
-function resume(): void {
-  const paths = ensureProjectDirs(process.cwd());
-  const state = loadState(paths.state);
-  if (state.blocked_reason === 'paused' && state.failure_stage) {
-    state.stage = state.failure_stage;
-    state.blocked_reason = null;
-    state.failure_stage = null;
-    saveState(paths.state, state);
-    new Ledger(paths.ledger).append('gate.resume', { at: now() });
-  }
-  print({ state });
-}
-
-switch (command) {
-  case 'install': {
-    print(
-      install({
-        host: hostArg(),
-        project: argv.includes('--project'),
-        profile: flag('--profile'),
-        register: !argv.includes('--no-register'),
-      }),
-    );
-    break;
-  }
-  case 'uninstall': {
-    print({ removed: uninstall({ host: hostArg(), project: argv.includes('--project'), profile: flag('--profile') }) });
-    break;
-  }
-  case 'doctor': {
-    doctor();
-    break;
-  }
-  case 'start': {
-    start();
-    break;
-  }
-  case 'advance': {
-    advanceStage();
-    break;
-  }
-  case 'status': {
-    status();
-    break;
-  }
-  case 'review': {
-    review();
-    break;
-  }
-  case 'verdict': {
-    verdict();
-    break;
-  }
-  case 'verify': {
-    verifyFinal();
-    break;
-  }
-  case 'evidence': {
-    evidenceRead();
-    break;
-  }
-  case 'pause': {
-    pause();
-    break;
-  }
-  case 'resume': {
-    resume();
-    break;
-  }
-  case 'reset': {
-    const paths = ensureProjectDirs(process.cwd());
-    const state = failToDesign(loadState(paths.state), flag('--reason') ?? 'manual reset');
-    saveState(paths.state, state);
-    new Ledger(paths.ledger).append('gate.reset', { reason: state.blocked_reason });
-    print({ state });
-    break;
-  }
-  default:
-    process.stderr.write(`unknown command: ${command}\n`);
-    process.exitCode = 2;
-}
+main().catch((error: unknown) => {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exitCode = 1;
+});
