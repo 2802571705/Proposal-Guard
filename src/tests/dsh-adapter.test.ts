@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -20,23 +22,44 @@ function register(ctx: unknown) {
   return handlers;
 }
 
-test('turn-stopping 监听器只接收一个参数并正常返回', async () => {
+test('DSH 在启动与用户提示时注入上下文，并在同一轮次最多续行一次', async (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-guard-dsh-'));
+  const savedHook = process.env.PROPOSAL_GUARD_HOOK;
   process.env.PROPOSAL_GUARD_HOOK = path.resolve('dist/hook.js');
+  t.after(() => {
+    if (savedHook === undefined) delete process.env.PROPOSAL_GUARD_HOOK;
+    else process.env.PROPOSAL_GUARD_HOOK = savedHook;
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
   const ctx = await loadAdapter();
   const handlers = register(ctx);
+  const startup = handlers.get('agent/created');
+  const prompt = handlers.get('agent/pre-step');
   const handler = handlers.get('agent/turn-stopping');
+  assert.ok(startup);
+  assert.ok(prompt);
   assert.ok(handler);
   assert.equal(handler.length, 1);
-  const result = await handler({
-    agent: { session: { id: 'turn-stop-test', header: { cwd: process.cwd() } } },
-    turn: { id: 'turn-1' },
-    signal: null,
-  });
-  assert.equal(result, undefined);
+  const messages = [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '请设计一个 hook 方案' }] }];
+  const injected: unknown[] = [];
+  const steered: unknown[] = [];
+  const agent = {
+    session: { header: { id: 'turn-stop-test', cwd } },
+    inject: (message: unknown) => injected.push(message),
+    steer: (message: unknown) => steered.push(message),
+  };
+  await startup({ agent, source: 'startup' });
+  assert.equal(injected.length, 1);
+  const step = await prompt({ agent, messages, turn: 1 }, () => ({ kind: 'enter', messages })) as { messages: unknown[] };
+  assert.equal(step.messages.length, 2);
+  assert.deepEqual(step.messages[0], messages[0]);
+  await handler({ agent, turn: 1 });
+  await handler({ agent, turn: 1 });
+  assert.equal(steered.length, 1);
+  assert.match(JSON.stringify(steered[0]), /research/);
 });
 
 test('pre-execute 与 post-execute 保持中间件签名', async () => {
-  process.env.PROPOSAL_GUARD_HOOK = path.resolve('dist/hook.js');
   const ctx = await loadAdapter();
   const handlers = register(ctx);
   assert.equal(handlers.get('tools/pre-execute')?.length, 2);

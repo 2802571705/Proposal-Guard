@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import YAML from 'yaml';
@@ -12,7 +13,8 @@ import { ensureProjectDirs, normalizeEvent, sha256 } from '../core/util.js';
 import { containsApprovalClaim, isDesignTarget, isProposalPrompt } from '../core/trigger.js';
 import { makeResult, mapClaudeEvent } from '../adapters/hook-output.js';
 
-const scratch = path.resolve(process.cwd(), '.scratch', 'tests');
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-guard-core-'));
+test.after(() => fs.rmSync(scratch, { recursive: true }));
 const proposalId = 'test-proposal';
 
 function force(value = 1) {
@@ -213,7 +215,8 @@ test('状态机按顺序推进并在三轮后阻塞', () => {
 });
 
 test('设计目标只认项目内的设计目录', () => {
-  const cwd = path.resolve('.scratch', 'trigger-probe');
+  const cwd = path.join(scratch, 'trigger-probe');
+  fs.mkdirSync(cwd);
   const event = (file: string) =>
     normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Write', tool_input: { file_path: file }, cwd }, cwd);
   assert.equal(isDesignTarget(event(path.join(cwd, '.proposal-guard', 'designs', 'a.md'))), true);
@@ -246,6 +249,7 @@ test('Claude 拒绝输出使用 permissionDecision', () => {
 test('暂停后提交与收尾都放行', () => {
   const root = path.join(scratch, 'paused-gate');
   fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(root);
   const paths = ensureProjectDirs(root);
   const state = loadState(paths.state);
   state.failure_stage = state.stage;
@@ -260,6 +264,7 @@ test('暂停后提交与收尾都放行', () => {
 test('未暂停时提交仍被拦截', () => {
   const root = path.join(scratch, 'idle-gate');
   fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(root);
   const paths = ensureProjectDirs(root);
   const state = loadState(paths.state);
   state.blocked_reason = null;

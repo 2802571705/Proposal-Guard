@@ -16,7 +16,7 @@ const EVENT_KINDS: Record<string, GateEvent['kind']> = {
 };
 
 export function mapClaudeEvent(name: string): GateEvent['kind'] | undefined {
-  return EVENT_KINDS[name];
+  return Object.hasOwn(EVENT_KINDS, name) ? EVENT_KINDS[name] : undefined;
 }
 
 export function isKnownEvent(name: string): boolean {
@@ -55,13 +55,7 @@ export function claudeOutput(eventName: string, decision: Decision): unknown {
 }
 
 export function codexOutput(eventName: string, decision: Decision): unknown {
-  if (decision.kind === 'deny') {
-    return { decision: 'block', reason: decision.reason };
-  }
-  if (decision.kind === 'ask') {
-    return { decision: 'ask', reason: decision.reason };
-  }
-  if (decision.kind === 'stop') {
+  if (decision.kind === 'deny' || decision.kind === 'ask' || decision.kind === 'stop') {
     return { decision: 'block', reason: decision.reason };
   }
   if (decision.kind === 'context') {
@@ -71,6 +65,7 @@ export function codexOutput(eventName: string, decision: Decision): unknown {
 }
 
 export function makeResult(host: Host, eventName: string, decision: Decision): HookResult {
-  const payload = host === 'claude' ? claudeOutput(eventName, decision) : codexOutput(eventName, decision);
+  const payload = host === 'dsh' ? decision
+    : host === 'claude' ? claudeOutput(eventName, decision) : codexOutput(eventName, decision);
   return { exitCode: 0, stdout: `${JSON.stringify(payload)}\n` };
 }

@@ -12,37 +12,46 @@ function parseHost(argv: string[]): Host {
   return 'claude';
 }
 
-function readStdin(): string {
-  try {
-    return fs.readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
-}
-
 const host = parseHost(process.argv.slice(2));
-const rawText = readStdin();
-let raw: Record<string, unknown> = {};
+let eventName: string | undefined;
 try {
-  raw = rawText.trim() ? (JSON.parse(rawText) as Record<string, unknown>) : {};
-} catch {
-  process.stdout.write(`${JSON.stringify({ decision: 'block', reason: 'hook 输入不是有效 JSON' })}\n`);
-  process.exit(0);
-}
-
-const eventName = String(raw.hook_event_name ?? raw.event_name ?? 'PreToolUse');
-const kind = mapClaudeEvent(eventName);
-const event = normalizeEvent(host, { ...raw, kind: kind ?? 'action.before' }, process.cwd());
-try {
-  // 未知事件按 ask 处理：宿主升级新增的事件不能静默放行
-  const decision = kind
-    ? new Gate(event).handle()
-    : { kind: 'ask' as const, reason: `宿主事件 ${eventName} 尚未覆盖，请确认本次操作。`, next_action: '确认后继续；若持续出现请更新适配器。' };
+  const text = fs.readFileSync(0, 'utf8');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('hook 输入不是有效 JSON');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('hook 输入必须是 JSON 对象');
+  }
+  const raw = parsed as Record<string, unknown>;
+  const name = raw.hook_event_name ?? raw.event_name;
+  const kind = typeof name === 'string' ? mapClaudeEvent(name) : undefined;
+  if (typeof name !== 'string' || !kind) throw new Error('hook 事件缺失或不受支持');
+  eventName = name;
+  if (raw.cwd !== undefined && (typeof raw.cwd !== 'string' || !raw.cwd.trim())) {
+    throw new Error('hook 工作目录无效');
+  }
+  if (kind === 'action.before' || kind === 'action.after') {
+    const tool = raw.tool_name ?? raw.tool;
+    if (typeof tool !== 'string' || !tool.trim()) throw new Error('hook 工具名称无效');
+  }
+  const event = normalizeEvent(host, { ...raw, kind }, process.cwd());
+  const decision = new Gate(event).handle();
   const result = makeResult(host, eventName, decision);
   process.stdout.write(result.stdout);
-  process.exit(result.exitCode);
+  process.exitCode = result.exitCode;
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  process.stdout.write(`${JSON.stringify({ decision: 'block', reason: `门禁执行失败：${message}` })}\n`);
-  process.exit(0);
+  const reason = `门禁执行失败：${message}`;
+  if (eventName || host === 'dsh') {
+    const result = makeResult(host, eventName ?? '', { kind: 'deny', reason });
+    process.stdout.write(result.stdout);
+    process.exitCode = result.exitCode;
+  } else {
+    // There is no event name for a hook-specific response on malformed input.
+    process.stderr.write(`${reason}\n`);
+    process.exitCode = 2;
+  }
 }

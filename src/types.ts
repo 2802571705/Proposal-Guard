@@ -24,7 +24,11 @@ export interface GateEvent {
   host: Host;
   session_id: string;
   parent_session_id?: string;
-  turn_id: string;
+  turn_id?: string;
+  tool_use_id?: string;
+  success?: boolean;
+  final_message?: string;
+  stop_hook_active?: boolean;
   kind: EventKind;
   tool?: string;
   tool_class?: ToolClass;
@@ -50,6 +54,7 @@ export interface ProjectState {
   version: 1;
   stage: Stage;
   round: number;
+  proposal_id?: string | null;
   design_hash: string | null;
   design_path: string | null;
   blocked_reason: string | null;
@@ -66,6 +71,7 @@ export interface HostHealth {
   install_hash: string | null;
   nonce: string | null;
   probed_at: string | null;
+  method?: 'live-host';
 }
 
 export interface HealthFile {
@@ -89,6 +95,9 @@ export interface Verdict {
   checks: Array<{ id: string; passed: boolean; detail: string }>;
   external_family: boolean;
   created_at: string;
+  proposal_id?: string;
+  manifest_hash?: string;
+  limitations?: string[];
 }
 
 export interface ForceVector {
