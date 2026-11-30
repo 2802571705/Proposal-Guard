@@ -81,6 +81,7 @@ function succeeded(name, result) {
 
 export function apply(ctx) {
   const continued = new WeakMap();
+  const turns = new WeakMap();
   const info = { name: 'ProposalGuard', code: 'PROPOSAL_GATE' };
   const warn = (message) => ctx.logger?.warn(message);
   const fail = (error) => `Proposal Guard 门禁执行失败：${String(error)}。运行 proposal-guard doctor 查看宿主状态。`;
@@ -100,6 +101,7 @@ export function apply(ctx) {
   });
 
   ctx.on('agent/pre-step', async ({ agent, messages, turn, signal }, next) => {
+    if (agent && turn !== undefined) turns.set(agent, turn);
     const prompt = messages
       .filter((message) => message.role === 'user' && Array.isArray(message.content) &&
         (message.source == null || message.source.kind === 'user'))
@@ -131,7 +133,7 @@ export function apply(ctx) {
     let decision;
     try {
       decision = await invoke('PreToolUse', {
-        ...envelope(exec.agent, ctx.agents?.turnBoundaryOf(exec.agent.session)?.lastTurn),
+        ...envelope(exec.agent, turns.get(exec.agent)),
         tool_name: exec.name,
         tool_use_id: exec.callId,
         tool_input: exec.arguments,
@@ -151,7 +153,7 @@ export function apply(ctx) {
     let decision;
     try {
       decision = await invoke('PostToolUse', {
-        ...envelope(exec.agent, ctx.agents?.turnBoundaryOf(exec.agent.session)?.lastTurn),
+        ...envelope(exec.agent, turns.get(exec.agent)),
         tool_name: exec.name,
         tool_use_id: exec.callId,
         tool_input: exec.arguments,

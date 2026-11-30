@@ -15,15 +15,45 @@ async function loadAdapter() {
   return mod;
 }
 
-function register(ctx: unknown) {
+function register(ctx: unknown, services: object = {}) {
   const handlers = new Map<string, Handler>();
   const fake = {
     on: (name: string, fn: Handler) => handlers.set(name, fn),
     logger: { warn() {}, debug() {} },
+    ...services,
   };
   (ctx as { apply: (c: unknown) => void }).apply(fake);
   return handlers;
 }
+
+test('旧版 DSH 缺少 turnBoundaryOf 时，普通工具正常执行且真实裁决仍生效', async (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-guard-dsh-legacy-'));
+  const hook = path.join(cwd, 'hook.cjs');
+  fs.writeFileSync(hook, `
+    const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    if (input.hook_event_name === 'PreToolUse' && input.tool_name === 'Write') {
+      console.log(JSON.stringify({ kind: 'deny', reason: '真实裁决' }));
+    } else if (input.hook_event_name === 'PostToolUse') {
+      console.log(JSON.stringify({ kind: 'context', text: 'after ' + input.turn_id }));
+    } else console.log(JSON.stringify({ kind: 'allow' }));
+  `);
+  const previous = process.env.PROPOSAL_GUARD_HOOK;
+  process.env.PROPOSAL_GUARD_HOOK = hook;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PROPOSAL_GUARD_HOOK;
+    else process.env.PROPOSAL_GUARD_HOOK = previous;
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+  const handlers = register(await loadAdapter(), { agents: {} });
+  const agent = { session: { header: { id: 'legacy', cwd } } };
+  await handlers.get('agent/pre-step')!({ agent, turn: 7, messages: [] }, () => ({ kind: 'enter', messages: [] }));
+  const exec = { name: 'Read', callId: 'read-1', arguments: { file_path: 'notes.txt' }, agent };
+  const allowed = { kind: 'allow' };
+  assert.equal(await handlers.get('tools/pre-execute')!(exec, () => allowed), allowed);
+  const after = await handlers.get('tools/post-execute')!(exec, { isError: false }, () => ({ kind: 'pass' }));
+  assert.match(JSON.stringify(after), /after 7/);
+  assert.match(JSON.stringify(await handlers.get('tools/pre-execute')!({ ...exec, name: 'Write' }, () => allowed)), /真实裁决/);
+});
 
 test('DSH 仅为显式提案注入上下文，同轮续行一次并报告未完成', async (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-guard-dsh-'));
