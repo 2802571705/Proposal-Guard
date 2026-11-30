@@ -1,7 +1,9 @@
-# 评审结果与限制
+# 评审结果与限制（0.1.0 历史记录）
 
-- 运行目录：`idea-review-runs/2026-11-27-proposal-guard-v2`
-- 设计正文：`researchwrite/agent-proposal-gate/drafts/design.md`
+当前实现和验证范围见[工作流与 CLI](workflow.md)。
+
+- [运行目录](../research/archive/idea-review-runs/2026-11-27-proposal-guard-v2/)
+- [设计正文](../research/archive/researchwrite/agent-proposal-gate/drafts/design.md)
 - 设计哈希：`040e81ca75122bc0acf572df99ac9e9c16cb43e4129faa2664ca3cfdd03ee687`
 - 评审：`notes/meta_I1_system6.json`、`notes/meta_I1_method6.json`
 - 综合评审：`10_chair.json`

@@ -3,7 +3,7 @@ dist/
 .scratch/
 .proposal-guard/
 *.log
-idea-review-runs/**/papers/
-idea-review-runs/**/text/
-idea-review-runs/**/review_prompts/
-idea-review-runs/**/chair_prompts/
+**/idea-review-runs/**/papers/
+**/idea-review-runs/**/text/
+**/idea-review-runs/**/review_prompts/
+**/idea-review-runs/**/chair_prompts/

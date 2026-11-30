@@ -1,6 +1,6 @@
 {
   "name": "proposal-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cross-host design proposal gate for Claude Code, Codex, and DSH.",
   "type": "module",
   "bin": {

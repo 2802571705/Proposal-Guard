@@ -244,7 +244,7 @@ function writeCodexPlugin(root: string, ownership: CodexOwnership, changes: Chan
   };
   const manifest = {
     name: 'proposal-guard',
-    version: '0.1.0',
+    version: JSON.parse(fs.readFileSync(path.resolve(HERE, '..', '..', 'package.json'), 'utf8')).version,
     description: '设计提案门禁：检索复用、结构化设计包、冷会话评审、裁决与提交校验。',
     author: { name: 'Proposal Guard' },
     license: 'MIT',

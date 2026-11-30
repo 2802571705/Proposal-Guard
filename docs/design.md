@@ -1,5 +1,16 @@
 # 反事实证据门禁：跨编码智能体的设计提案准入与失败回退
 
+## 实现状态（0.2.0）
+
+本文保留原始设计与实验计划。当前用户流程、CLI 和数据要求以[工作流与 CLI](workflow.md)为准。
+
+| 状态 | 能力 |
+| --- | --- |
+| 已实现 | 研究阶段准入，抓取与导入快照，全文读取范围，五轴确定性校验，冻结版本评审，裁决与 Git 暂存区对账，三轮修订，配置归属与卸载 |
+| 部分实现 | 宿主写入挑战与实际拒绝收据，观察到的工具事件关联，按当前快照失效，结束轮次续行，操作员显式重开 |
+| 待实证 | 三宿主的不同版本与编辑路径覆盖率，评审的独立性和五轴尺度的统计校准 |
+| 暂缓 | 反事实敏感性实验、事件缺失推断、外部信任锚点、多模型自动调度、自动回滚及目标设计中的通用 Override / Reconcile |
+
 ## 1. 摘要与结论
 
 编码智能体可以在几分钟内写出一份结构完整、引用齐全的设计方案。引用齐全并不等于引用支持：一段相关来源可以被用来担保一个远强于它所能支持的主张。ForceBench 在固定引用的条件下报告 47.2% 的力度违规，显式提醒评审注意担保力度后仍有 24.5% [S11]；EvidenceFlip 报告，保留引用但替换决定性证据会把评审准确率压到 0.213–0.488，直接删除决定性证据反而达到 1.000 [S10]。这两组结果说明，流程完整与审查收据无法替代对主张与证据关系的检查。
@@ -178,28 +189,28 @@ claims:
     text: 在 Claude Code 上，PreToolUse 的退出码 2 可以阻止未完成研究阶段的设计写入。
     author: A0
     author_force:
-      relation: descriptive
-      modality: shows
-      scope: single
-      temporality: current
-      numeric: exact
+      relation: 1
+      modality: 2
+      scope: 0
+      temporality: 1
+      numeric: 2
     annotations:
       - annotator: A1
         read_event_ids: [evt_read_01, evt_read_02]
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: exact
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 2
       - annotator: A2
         read_event_ids: [evt_read_03, evt_read_04]
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: exact
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 2
     evidence_by_axis:
       relation: [E1]
       modality: [E1]
@@ -236,19 +247,19 @@ evidence:
       - annotator: A1
         read_event_id: evt_read_01
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: exact
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 2
       - annotator: A2
         read_event_id: evt_read_03
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: exact
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 2
   - id: E2
     source_id: S1
     fetch_event_id: evt_fetch_01
@@ -259,19 +270,19 @@ evidence:
       - annotator: A1
         read_event_id: evt_read_02
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: none
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 0
       - annotator: A2
         read_event_id: evt_read_04
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: none
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 0
   - id: E3
     source_id: S1
     fetch_event_id: evt_fetch_01
@@ -282,19 +293,19 @@ evidence:
       - annotator: A1
         read_event_id: evt_read_01
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: exact
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 2
       - annotator: A2
         read_event_id: evt_read_03
         force_by_axis:
-          relation: descriptive
-          modality: shows
-          scope: single
-          temporality: current
-          numeric: exact
+          relation: 1
+          modality: 2
+          scope: 0
+          temporality: 1
+          numeric: 2
 ```
 
 `load_bearing` 为真的主张必须至少有一条证据，且必须有 `falsifier`。`load_bearing` 为假的主张可以没有证据，但 `author_force` 与两条 `annotations` 的五个轴都必须为 0，并在 `warrant_by_axis` 中写明它是假设、待验证或背景说明。证据的 `context_window` 必须来自 `sources` 中记录的页面或论文，`context_hash` 与 `fetch_event_id` 一起写入证据账本。设计包规范化后取 SHA-256，得到 `design_hash`，记为 `D<8位>`；证据编号记为 `E<n>`；来源编号记为 `S<n>`。正文中的每个 `D`、`E`、`S` 引用都要能在设计包或账本中找到。
