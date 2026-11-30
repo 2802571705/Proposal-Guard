@@ -131,7 +131,7 @@ export function classifyTool(tool: string | undefined, input: Record<string, unk
   const name = (tool ?? '').toLowerCase().split('__').at(-1);
   if (!name) return 'other';
   if (['write', 'edit', 'multiedit', 'apply_patch', 'write_file', 'edit_file', 'notebookedit'].includes(name)) return 'write';
-  if (['bash', 'powershell', 'shell', 'shell_command', 'exec_command', 'exec'].includes(name)) return 'exec';
+  if (['bash', 'powershell', 'pwsh', 'shell', 'shell_command', 'exec_command', 'exec'].includes(name)) return 'exec';
   if (['web_search', 'websearch', 'search_query', 'search'].includes(name)) return 'search';
   if (['webfetch', 'web_fetch', 'fetch', 'http_get', 'read_url'].includes(name)) return 'fetch';
   if (name === 'skill') return 'skill';

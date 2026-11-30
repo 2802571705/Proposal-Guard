@@ -198,9 +198,9 @@ export function object(value: unknown): Record<string, unknown> {
 }
 
 export function evidenceRecords(root: string, proposalId?: string): LedgerRecord[] {
-  const ledger = new Ledger(projectPaths(root).ledger);
-  if (!ledger.verify().ok) throw new Error('证据账本哈希链校验失败');
-  return ledger.records().filter(({ payload }) => object(payload).proposal_id === proposalId);
+  const ledger = new Ledger(projectPaths(root).ledger).snapshot();
+  if (!ledger.ok) throw new Error('证据账本哈希链校验失败');
+  return ledger.records.filter(({ payload }) => object(payload).proposal_id === proposalId);
 }
 
 export function snapshotsById(records: LedgerRecord[]): Map<unknown, LedgerRecord> {

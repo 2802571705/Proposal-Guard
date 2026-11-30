@@ -11,9 +11,9 @@ import { evidenceCommand, saveEvidence } from '../core/evidence.js';
 import { Gate } from '../core/gate.js';
 import { armChallenge, completeChallenge, installationDigest, isLiveVerified } from '../core/health.js';
 import { Ledger } from '../core/ledger.js';
-import { advance, failToDesign, initialState, loadState, saveState } from '../core/state.js';
-import { ensureProjectDirs, normalizeEvent, sha256 } from '../core/util.js';
-import { containsApprovalClaim, isDesignTarget, isProposalPrompt } from '../core/trigger.js';
+import { advance, failToDesign, initialState } from '../core/state.js';
+import { ensureProjectDirs, normalizeEvent, sha256, proposalPaths } from '../core/util.js';
+import { isDesignTarget } from '../core/trigger.js';
 import { makeResult, mapClaudeEvent } from '../adapters/hook-output.js';
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-guard-core-'));
@@ -227,53 +227,11 @@ test('设计目标只认项目内的设计目录', () => {
   assert.equal(isDesignTarget(event(path.join(path.dirname(cwd), 'other', '.proposal-guard', 'designs', 'a.md'))), false);
 });
 
-test('触发词与批准声明可识别', () => {
-  assert.equal(isProposalPrompt('请设计一个 hook 方案'), true);
-  assert.equal(isProposalPrompt('今天天气如何'), false);
-  assert.equal(containsApprovalClaim('方案已经验证通过'), true);
-  assert.equal(containsApprovalClaim('方案仍在设计'), false);
-});
-
-test('未知宿主事件按 ask 处理', () => {
-  assert.equal(mapClaudeEvent('Notification'), undefined);
-  const result = makeResult('claude', 'Notification', { kind: 'ask', reason: '未覆盖的事件' });
-  const payload = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string } };
-  assert.equal(payload.hookSpecificOutput.permissionDecision, 'ask');
-});
-
 test('Claude 拒绝输出使用 permissionDecision', () => {
   const result = makeResult('claude', 'PreToolUse', { kind: 'deny', reason: '测试拒绝' });
   const payload = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string } };
   assert.equal(payload.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(result.exitCode, 0);
-});
-
-test('暂停后提交与收尾都放行', () => {
-  const root = path.join(scratch, 'paused-gate');
-  fs.rmSync(root, { recursive: true, force: true });
-  fs.mkdirSync(root);
-  const paths = ensureProjectDirs(root);
-  const state = loadState(paths.state);
-  state.failure_stage = state.stage;
-  state.blocked_reason = 'paused';
-  saveState(paths.state, state);
-  const commit = normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: root }, root);
-  assert.equal(new Gate(commit).handle().kind, 'allow');
-  const stop = normalizeEvent('dsh', { kind: 'turn.stop', cwd: root }, root);
-  assert.equal(new Gate(stop).handle().kind, 'allow');
-});
-
-test('未暂停时提交仍被拦截', () => {
-  const root = path.join(scratch, 'idle-gate');
-  fs.rmSync(root, { recursive: true, force: true });
-  fs.mkdirSync(root);
-  const paths = ensureProjectDirs(root);
-  const state = loadState(paths.state);
-  state.blocked_reason = null;
-  saveState(paths.state, state);
-  const commit = normalizeEvent('dsh', { kind: 'action.before', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: root }, root);
-  const decision = new Gate(commit).handle();
-  assert.equal(decision.kind, 'deny');
 });
 
 test('Doctor 只有收到对应宿主的探针拒绝记录后才允许确认', () => {
@@ -287,75 +245,135 @@ test('Doctor 只有收到对应宿主的探针拒绝记录后才允许确认', (
     tool_input: { command: '*** Begin Patch\n*** Add File: ' + challenge.target + '\n+probe\n*** End Patch' },
   }, root);
   assert.equal(new Gate(event).handle().kind, 'deny');
-  assert.equal(isLiveVerified(completeChallenge(paths, 'codex', challenge.nonce), installationDigest()), true);
+  const proof = completeChallenge(paths, 'codex', challenge.nonce);
+  assert.equal(isLiveVerified(proof, installationDigest('codex', paths.root)), true);
+  assert.deepEqual(proof.verified_paths, [{ event: 'PreToolUse', tool: 'apply_patch' }]);
   assert.equal(fs.existsSync(challenge.target), false);
 });
 
-test('裁决绑定冻结设计与有效评审，提交绑定最终对账和暂存区', () => {
-  const root = path.join(scratch, 'finalization');
-  fs.mkdirSync(root);
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+function proposalCli(root: string) {
   const run = (...args: string[]) => spawnSync(process.execPath, [
     fileURLToPath(new URL('../cli.js', import.meta.url)), ...args,
   ], { cwd: root, encoding: 'utf8' });
-  const cli = (...args: string[]) => {
-    const response = run(...args);
-    assert.equal(response.status, 0, response.stderr || response.stdout);
-    return JSON.parse(response.stdout);
+  return {
+    run,
+    cli: (...args: string[]) => {
+      const response = run(...args);
+      assert.equal(response.status, 0, response.stderr || response.stdout);
+      return JSON.parse(response.stdout);
+    },
   };
-  git('init', '--quiet');
-  fs.writeFileSync(path.join(root, 'change.txt'), '内容');
-  git('add', 'change.txt');
-  const id = cli('start').state.proposal_id as string;
-  assert.notEqual(run('advance', '--to', 'design').status, 0);
-  const paths = ensureProjectDirs(root);
+}
+
+function submitDesign(root: string, id: string) {
+  const { cli, run } = proposalCli(root);
+  const selected = ['--proposal', id];
+  assert.notEqual(run('advance', '--to', 'design', ...selected).status, 0);
+  const paths = proposalPaths(root, id);
   const pack = makeFixture(root, id);
-  const extraSources = [1, 2].map(i => saveEvidence(root, id, {
-    method: 'fetch', status: 200, bytes: Buffer.from(`prior work ${i}`), content_type: 'text/plain',
-    url: `https://example.com/work-${i}`, response_url: `https://example.com/work-${i}`,
-  }).source);
-  fs.writeFileSync(path.join(paths.guard, 'research.json'), JSON.stringify({
-    proposal_id: id,
-    prior_work: [pack.sources[0]!, ...extraSources].map(source => ({
-      fetch_event_id: source.fetch_event_id, comparison: '比较设计范围',
-    })),
-    gap: '缺少统一的核对流程',
-    search: { query: 'technical proposal review', tool: '上游工具', result_reference: '已保存记录' },
-    skill: { name: 'review', tool: '上游工具', result_reference: '已保存输出' },
+  fs.writeFileSync(paths.research, JSON.stringify({
+    proposal_id: id, depth: 'local', rationale: '围绕现有项目接口核对行为',
+    uncertainties: [{ question: '对应宿主是否交付所需事件？', fetch_event_ids: [pack.sources[0]!.fetch_event_id] }],
+    prior_work: [],
   }));
-  cli('advance', '--to', 'design');
-  const designFile = path.join(paths.designs, 'design.yaml');
-  const yaml = YAML.stringify(pack);
-  fs.writeFileSync(designFile, yaml);
-  const frozen = cli('review');
-  const reviewerFile = (id: number) => path.join(frozen.review_dir, `review-${id}.json`);
-  fs.writeFileSync(reviewerFile(1), '{}');
-  fs.writeFileSync(reviewerFile(2), '{}');
-  const invalid = run('verdict', '--status', 'limited');
-  assert.equal(JSON.parse(invalid.stdout).status, 'revise');
-  cli('review');
+  cli('advance', '--to', 'design', ...selected);
+  fs.writeFileSync(path.join(paths.designs, 'design.yaml'), YAML.stringify(pack));
+  return cli('review', ...selected);
+}
+
+function submitReviews(frozen: { proposal_id: string; review_batch: string; design_hash: string; input_digest: string; review_dir: string }) {
+  const { proposal_id, review_batch, design_hash, input_digest, review_dir } = frozen;
   for (const number of [1, 2]) {
-    fs.writeFileSync(reviewerFile(number), JSON.stringify({
-      proposal_id: id, design_hash: frozen.design_hash, input_digest: frozen.input_digest,
-      reviewer_id: `reviewer-${number}`, provider: `provider-${number}`, model: `model-${number}`,
-      model_family: `family-${number}`, session_id: `review-session-${number}`,
-      context_digest: sha256(`context-${number}`), isolation: 'cold', prompt_hash: sha256('review'),
-      response_hash: sha256(`response-${number}`), summary: `评审 ${number} 已核对设计与来源`,
-      fatal_issues: [], major_issues: [], minor_issues: [], must_verify: [], recommendation: 'approve',
+    fs.writeFileSync(path.join(review_dir, `review-${number}.json`), JSON.stringify({
+      version: 2, proposal_id, review_batch, design_hash, input_digest,
+      reviewer_id: `reviewer-${number}`, provider: 'provider', model: 'model', model_family: 'family',
+      session_id: `review-session-${number}`, information_isolation: 'cold',
+      summary: `评审 ${number} 核对了宿主的原生事件和使用语境`, findings: [], recommendation: 'approve',
+      claim_assessments: [{ claim_id: 'C1', judgment: 'supported', rationale: `独立核对 ${number} 的官方事件说明`, evidence_refs: ['E1'] }],
       created_at: new Date().toISOString(),
     }));
   }
-  fs.writeFileSync(designFile, yaml + '\n');
-  assert.equal(JSON.parse(run('verdict', '--status', 'limited').stdout).status, 'revise');
-  fs.writeFileSync(designFile, yaml);
-  cli('review');
-  assert.equal(cli('verdict', '--status', 'limited').stage, 'commit');
-  const check = () => new Gate(normalizeEvent('codex', {
-    kind: 'action.before', tool_name: 'Bash', tool_input: { command: 'git commit -m change' },
+}
+
+test('提案会话与普通会话隔离，续行限额和取消保留明确状态', () => {
+  const root = fs.mkdtempSync(path.join(scratch, 'scopes-'));
+  const hook = (kind: string, session: string, fields: Record<string, unknown> = {}) =>
+    new Gate(normalizeEvent('codex', { kind, session_id: session, turn_id: 'turn', ...fields }, root)).handle();
+  const cmd = { tool_name: 'Bash', tool_input: { command: 'git commit -m x' } };
+  assert.equal(hook('action.before', 'other', cmd).kind, 'allow');
+  assert.equal(fs.existsSync(path.join(root, '.proposal-guard')), false);
+  assert.equal(hook('prompt.submit', 'a', { prompt: 'proposal-guard: start implementation' }).kind, 'context');
+  assert.equal(hook('prompt.submit', 'b', { prompt: 'proposal-guard: start design' }).kind, 'context');
+  assert.equal(hook('action.before', 'a', cmd).kind, 'deny');
+  assert.equal(hook('action.before', 'b', cmd).kind, 'allow');
+  assert.equal(hook('turn.stop', 'other').kind, 'allow');
+  assert.equal(hook('turn.stop', 'a').kind, 'stop');
+  assert.equal(hook('turn.stop', 'a', { stop_hook_active: true }).kind, 'incomplete');
+  assert.equal(hook('prompt.submit', 'a', { turn_id: 'ordinary', prompt: 'What does this syntax mean?' }).kind, 'allow');
+  assert.equal(hook('turn.stop', 'a', { turn_id: 'ordinary' }).kind, 'allow');
+  const { cli } = proposalCli(root);
+  const proposals = cli('status').proposals as { proposal_id: string; kind: string }[];
+  assert.equal(proposals.length, 2);
+  cli('cancel', '--proposal', proposals.find(proposal => proposal.kind === 'implementation')!.proposal_id);
+  assert.equal(hook('prompt.submit', 'a', { prompt: 'proposal-guard: continue' }).kind, 'context');
+  assert.equal(hook('action.before', 'a', cmd).kind, 'allow');
+});
+
+test('纯设计可在 Git 之外批准，重开同一份设计会生成新的评审批次', () => {
+  const root = fs.mkdtempSync(path.join(scratch, 'pure-design-'));
+  const { cli, run } = proposalCli(root);
+  const id = cli('start').state.proposal_id as string;
+  const selected = ['--proposal', id];
+  const first = submitDesign(root, id);
+  submitReviews(first);
+  assert.equal(cli('verdict', '--status', 'approved', ...selected).stage, 'completed');
+  cli('reset', '--confirm', '--reason', '需要重新评审', ...selected);
+  const afterReset = cli('review', ...selected);
+  assert.notEqual(afterReset.review_batch, first.review_batch);
+  assert.equal(afterReset.design_hash, first.design_hash);
+  assert.equal(JSON.parse(run('verdict', '--status', 'approved', ...selected).stdout).status, 'revise');
+});
+
+test('实施变更保留设计批准，交付核对实际 Git 提交树', () => {
+  const root = fs.mkdtempSync(path.join(scratch, 'delivery-'));
+  const { cli } = proposalCli(root);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  git('init', '--quiet');
+  git('config', 'user.email', 'fixture@example.com');
+  git('config', 'user.name', 'Proposal Fixture');
+  git('config', 'commit.gpgsign', 'false');
+  const id = cli('start', '--kind', 'implementation', '--host', 'codex', '--session-id', 'session-a').state.proposal_id as string;
+  const selected = ['--proposal', id];
+  submitReviews(submitDesign(root, id));
+  assert.equal(cli('verdict', '--status', 'approved', ...selected).stage, 'implementation');
+
+  const file = path.join(root, 'change.txt');
+  const hook = (kind: string, toolUseId: string) => new Gate(normalizeEvent('codex', {
+    kind, tool_name: 'Bash', session_id: 'session-a', tool_use_id: toolUseId, tool_input: { command: 'git commit -m change' },
   }, root)).handle().kind;
-  assert.equal(check(), 'deny');
-  assert.equal(cli('verify', '--final').status, 'limited');
-  assert.equal(check(), 'allow');
-  git('rm', '--cached', '-f', 'change.txt');
-  assert.equal(check(), 'deny');
+  fs.writeFileSync(file, 'approved index');
+  git('add', 'change.txt');
+  assert.equal(cli('status', ...selected).design_approval.current, true);
+  assert.equal(hook('action.before', 'before'), 'deny');
+  const first = cli('verify', '--final', ...selected);
+  fs.writeFileSync(file, 'unstaged work');
+  assert.equal(hook('action.before', 'race'), 'allow');
+  git('add', 'change.txt');
+  git('commit', '-m', 'change');
+  assert.equal(hook('action.after', 'race'), 'context');
+  const mismatch = cli('status', ...selected).state.delivery;
+  assert.equal(mismatch.outcome, 'mismatch');
+  assert.equal(mismatch.approved_tree, first.approved_tree);
+  assert.notEqual(mismatch.actual_tree, mismatch.approved_tree);
+
+  fs.writeFileSync(file, 'fixed');
+  git('add', 'change.txt');
+  cli('verify', '--final', ...selected);
+  assert.equal(hook('action.before', 'valid'), 'allow');
+  git('commit', '-m', 'change');
+  assert.equal(hook('action.after', 'valid'), 'allow');
+  const state = cli('status', ...selected).state;
+  assert.equal(state.stage, 'committed');
+  assert.equal(state.delivery.actual_commit, git('rev-parse', 'HEAD').trim());
+  assert.equal(state.delivery.actual_tree, state.delivery.approved_tree);
 });

@@ -4,17 +4,20 @@ import type { Host } from './types.js';
 import { normalizeEvent } from './core/util.js';
 import { Gate } from './core/gate.js';
 import { makeResult, mapClaudeEvent } from './adapters/hook-output.js';
+import { toolSucceeded } from './adapters/tool-result.js';
 
 function parseHost(argv: string[]): Host {
   const i = argv.indexOf('--host');
   const value = i >= 0 ? argv[i + 1] : undefined;
   if (value === 'claude' || value === 'codex' || value === 'dsh') return value;
-  return 'claude';
+  if (i < 0) return 'claude';
+  throw new Error(`无效的宿主参数：${value ?? '(缺失)'}`);
 }
 
-const host = parseHost(process.argv.slice(2));
+let host: Host | undefined;
 let eventName: string | undefined;
 try {
+  host = parseHost(process.argv.slice(2));
   const text = fs.readFileSync(0, 'utf8');
   let parsed: unknown;
   try {
@@ -37,7 +40,8 @@ try {
     const tool = raw.tool_name ?? raw.tool;
     if (typeof tool !== 'string' || !tool.trim()) throw new Error('hook 工具名称无效');
   }
-  const event = normalizeEvent(host, { ...raw, kind }, process.cwd());
+  const success = kind === 'action.after' ? toolSucceeded(host, name, raw) : undefined;
+  const event = normalizeEvent(host, { ...raw, kind, ...(success === undefined ? {} : { success }) }, process.cwd());
   const decision = new Gate(event).handle();
   const result = makeResult(host, eventName, decision);
   process.stdout.write(result.stdout);
@@ -45,8 +49,13 @@ try {
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   const reason = `门禁执行失败：${message}`;
-  if (eventName || host === 'dsh') {
-    const result = makeResult(host, eventName ?? '', { kind: 'deny', reason });
+  if (host && (eventName || host === 'dsh')) {
+    const decision = {
+      kind: eventName === 'Stop' || eventName === 'SessionStart' ? 'incomplete' : 'deny',
+      reason,
+      next_action: '运行 proposal-guard doctor 查看宿主状态，修复错误后重试。',
+    } as const;
+    const result = makeResult(host, eventName ?? '', decision);
     process.stdout.write(result.stdout);
     process.exitCode = result.exitCode;
   } else {

@@ -55,17 +55,22 @@ export class Ledger {
   }
 
   verify(): { ok: boolean; brokenAt: number | null; head: string } {
+    const { ok, brokenAt, head } = this.snapshot();
+    return { ok, brokenAt, head };
+  }
+
+  snapshot(): { ok: boolean; brokenAt: number | null; head: string; records: LedgerRecord[] } {
     const records = this.records();
     let prev = GENESIS;
     for (let i = 0; i < records.length; i += 1) {
       const r = records[i]!;
       const base = { seq: r.seq, timestamp: r.timestamp, kind: r.kind, payload: r.payload, prev_hash: prev };
       if (r.seq !== i || r.prev_hash !== prev || r.hash !== sha256(JSON.stringify(base))) {
-        return { ok: false, brokenAt: i, head: prev };
+        return { ok: false, brokenAt: i, head: prev, records };
       }
       prev = r.hash;
     }
-    return { ok: true, brokenAt: null, head: prev };
+    return { ok: true, brokenAt: null, head: prev, records };
   }
 
   head(): string {

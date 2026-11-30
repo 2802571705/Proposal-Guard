@@ -3,7 +3,11 @@ import path from 'node:path';
 import type { ProjectState, Stage } from '../types.js';
 import { now, readJsonIfExists, uuid, writeJson } from './util.js';
 
-const ORDER: Stage[] = ['idle', 'research', 'design', 'audit', 'review', 'commit', 'approved', 'limited'];
+const TRANSITIONS: Partial<Record<Stage, Stage[]>> = {
+  idle: ['research'], research: ['design'], design: ['audit', 'review'], audit: ['review'],
+  review: ['commit', 'implementation', 'completed'], commit: ['approved', 'limited'],
+  implementation: ['reconciled'], reconciled: ['committed'],
+};
 
 export function initialState(): ProjectState {
   return {
@@ -30,11 +34,7 @@ export function saveState(file: string, state: ProjectState): void {
 
 export function canAdvance(from: Stage, to: Stage): boolean {
   if (from === to) return true;
-  if (from === 'blocked' || from === 'approved' || from === 'limited') return false;
-  const i = ORDER.indexOf(from);
-  const j = ORDER.indexOf(to);
-  if (i < 0 || j < 0) return false;
-  return j === i + 1;
+  return TRANSITIONS[from]?.includes(to) ?? false;
 }
 
 export function advance(state: ProjectState, to: Stage): ProjectState {

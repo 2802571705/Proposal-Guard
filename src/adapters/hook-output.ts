@@ -12,6 +12,7 @@ const EVENT_KINDS: Record<string, GateEvent['kind']> = {
   UserPromptSubmit: 'prompt.submit',
   PreToolUse: 'action.before',
   PostToolUse: 'action.after',
+  PostToolUseFailure: 'action.after',
   Stop: 'turn.stop',
 };
 
@@ -23,45 +24,38 @@ export function isKnownEvent(name: string): boolean {
   return Object.hasOwn(EVENT_KINDS, name);
 }
 
+export function decisionMessage(decision: Exclude<Decision, { kind: 'allow' | 'context' }>): string {
+  return 'next_action' in decision && decision.next_action
+    ? `${decision.reason}\n下一步：${decision.next_action}`
+    : decision.reason;
+}
+
+function nativeOutput(host: 'claude' | 'codex', eventName: string, decision: Decision): unknown {
+  if (decision.kind === 'allow') return {};
+  if (decision.kind === 'context') {
+    return ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse'].includes(eventName)
+      ? { hookSpecificOutput: { hookEventName: eventName, additionalContext: decision.text } }
+      : { systemMessage: decision.text };
+  }
+  const reason = decisionMessage(decision);
+  if (eventName === 'PreToolUse' && (decision.kind === 'deny' || decision.kind === 'ask')) {
+    if (host === 'codex') return { decision: 'block', reason };
+    return { hookSpecificOutput: {
+      hookEventName: eventName, permissionDecision: decision.kind, permissionDecisionReason: reason,
+    } };
+  }
+  if ((eventName === 'Stop' && decision.kind === 'stop') ||
+      (['UserPromptSubmit', 'PostToolUse', 'PostToolUseFailure'].includes(eventName) &&
+        (decision.kind === 'deny' || decision.kind === 'ask'))) return { decision: 'block', reason };
+  return { systemMessage: reason };
+}
+
 export function claudeOutput(eventName: string, decision: Decision): unknown {
-  if (decision.kind === 'deny') {
-    if (eventName === 'PreToolUse') {
-      return {
-        hookSpecificOutput: {
-          hookEventName: eventName,
-          permissionDecision: 'deny',
-          permissionDecisionReason: decision.reason,
-        },
-      };
-    }
-    return { decision: 'block', reason: decision.reason };
-  }
-  if (decision.kind === 'ask') {
-    return {
-      hookSpecificOutput: {
-        hookEventName: eventName,
-        permissionDecision: 'ask',
-        permissionDecisionReason: decision.reason,
-      },
-    };
-  }
-  if (decision.kind === 'stop') {
-    return { decision: 'block', reason: decision.reason };
-  }
-  if (decision.kind === 'context' && (eventName === 'SessionStart' || eventName === 'UserPromptSubmit')) {
-    return { hookSpecificOutput: { hookEventName: eventName, additionalContext: decision.text } };
-  }
-  return {};
+  return nativeOutput('claude', eventName, decision);
 }
 
 export function codexOutput(eventName: string, decision: Decision): unknown {
-  if (decision.kind === 'deny' || decision.kind === 'ask' || decision.kind === 'stop') {
-    return { decision: 'block', reason: decision.reason };
-  }
-  if (decision.kind === 'context') {
-    return { hookSpecificOutput: { hookEventName: eventName, additionalContext: decision.text } };
-  }
-  return {};
+  return nativeOutput('codex', eventName, decision);
 }
 
 export function makeResult(host: Host, eventName: string, decision: Decision): HookResult {
