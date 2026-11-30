@@ -93,7 +93,7 @@ export function clearBindings(project: Paths, id: string): void {
 }
 
 export function reopenProposal(paths: Paths, state: ProjectState, reason: string): ProjectState {
-  if (state.stage === 'cancelled' || state.stage === 'committed' || state.stage === 'research' || state.blocked_reason === 'paused') {
+  if (state.archived_at || state.stage === 'cancelled' || state.stage === 'committed' || state.stage === 'research' || state.blocked_reason === 'paused') {
     throw new Error('当前阶段不能重开设计');
   }
   const next: ProjectState = {

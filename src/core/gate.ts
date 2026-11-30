@@ -126,6 +126,9 @@ export class Gate {
       const attempted = state.delivery?.attempt;
       if (kind === 'action.after' && attempted?.host === host && attempted.session_id === session &&
           (attempted.tool_use_id ? toolUse === attempted.tool_use_id : commitMode(this.event) === 'staged')) {
+        if (event.success === false) {
+          return { kind: 'context', text: '宿主报告 Git 工具失败。若实际产生了提交，请运行 complete 核对提交树。' };
+        }
         try {
           const delivery = completeDelivery(paths, state);
           const next: ProjectState = { ...state, stage: delivery.outcome === 'matched' ? 'committed' : 'implementation', delivery };

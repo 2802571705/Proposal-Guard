@@ -260,6 +260,13 @@ async function main(): Promise<void> {
         clearBindings(project, state.proposal_id!);
         print({ proposal_id: state.proposal_id, stage: 'cancelled' });
         break;
+      case 'archive': {
+        if (isActive(state)) throw new Error('请先完成或取消提案再归档');
+        const next = state.archived_at ? state : { ...state, archived_at: now() };
+        if (!state.archived_at) transition(paths, next, 'gate.archive');
+        print({ state: next });
+        break;
+      }
       case 'reset': {
         const reason = flag('--reason');
         if (!reason || !argv.includes('--confirm')) throw new Error('使用 reset --confirm --reason <理由> 重新评审');

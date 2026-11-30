@@ -1,7 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { ProjectState, Stage } from '../types.js';
-import { now, readJsonIfExists, uuid, writeJson } from './util.js';
+import { now, readJsonIfExists, writeJson } from './util.js';
 
 const TRANSITIONS: Partial<Record<Stage, Stage[]>> = {
   idle: ['research'], research: ['design'], design: ['audit', 'review'], audit: ['review'],
@@ -51,20 +49,4 @@ export function failToDesign(state: ProjectState, reason: string): ProjectState 
     return { ...revised, stage: 'blocked' };
   }
   return { ...revised, stage: 'design' };
-}
-
-export function beginProposal(state: ProjectState): ProjectState {
-  const legacy = !state.proposal_id && state.stage !== 'blocked';
-  if (state.blocked_reason === 'paused' || (!legacy && !['idle', 'approved', 'limited'].includes(state.stage))) {
-    throw new Error(`当前阶段 ${state.stage} 不能启动新提案`);
-  }
-  return { ...initialState(), stage: 'research', proposal_id: uuid() };
-}
-
-export function designSnapshotPath(designsDir: string, hash: string): string {
-  return path.join(designsDir, hash);
-}
-
-export function fileExists(file: string): boolean {
-  return fs.existsSync(file);
 }

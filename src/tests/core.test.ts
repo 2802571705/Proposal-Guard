@@ -314,7 +314,14 @@ test('提案会话与普通会话隔离，续行限额和取消保留明确状�
   const { cli } = proposalCli(root);
   const proposals = cli('status').proposals as { proposal_id: string; kind: string }[];
   assert.equal(proposals.length, 2);
-  cli('cancel', '--proposal', proposals.find(proposal => proposal.kind === 'implementation')!.proposal_id);
+  const id = proposals.find(proposal => proposal.kind === 'implementation')!.proposal_id;
+  cli('cancel', '--proposal', id);
+  const archived = cli('archive', '--proposal', id).state.archived_at;
+  assert.ok(archived);
+  fs.unlinkSync(proposalPaths(root, id).state);
+  const recovered = cli('recover', '--proposal', id).state;
+  assert.equal(recovered.stage, 'cancelled');
+  assert.equal(recovered.archived_at, archived);
   assert.equal(hook('prompt.submit', 'a', { prompt: 'proposal-guard: continue' }).kind, 'context');
   assert.equal(hook('action.before', 'a', cmd).kind, 'allow');
 });

@@ -66,8 +66,8 @@ export function proposalPaths(cwd: string, id: string): ReturnType<typeof projec
 
 export function ensureProjectDirs(cwd: string): ReturnType<typeof projectPaths> {
   const p = projectPaths(cwd);
-  for (const dir of [p.guard, p.designs, p.evidence, p.reviews, p.verdicts, p.rollback, p.logs]) {
-    fs.mkdirSync(dir, { recursive: true });
+  for (const dir of [p.guard, p.designs, p.evidence, p.reviews]) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
   return p;
 }

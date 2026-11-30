@@ -62,6 +62,7 @@ export interface ProjectState {
   review_batch?: string;
   verdict?: Verdict;
   delivery?: DeliveryRecord;
+  archived_at?: string;
   design_hash: string | null;
   design_path: string | null;
   blocked_reason: string | null;
