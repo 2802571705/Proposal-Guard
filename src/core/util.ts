@@ -47,6 +47,20 @@ export function projectPaths(cwd: string) {
     rollback: path.join(guard, 'rollback'),
     logs: path.join(guard, 'logs'),
     verification: path.join(guard, 'verification.json'),
+    directory: guard,
+    research: path.join(guard, 'research.json'),
+    proposals: path.join(guard, 'proposals'),
+    sessions: path.join(guard, 'sessions.json'),
+  };
+}
+
+export function proposalPaths(cwd: string, id: string): ReturnType<typeof projectPaths> {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw new Error('无效的 proposal ID');
+  const paths = projectPaths(cwd);
+  const directory = path.join(paths.proposals, id);
+  return {
+    ...paths, directory, state: path.join(directory, 'state.json'), research: path.join(directory, 'research.json'),
+    designs: path.join(directory, 'designs'), verification: path.join(directory, 'verification.json'),
   };
 }
 
@@ -89,9 +103,19 @@ export function withLock<T>(file: string, operation: () => T): T {
 
 export function writeJson(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
-  fs.renameSync(tmp, file);
+  const tmp = `${file}.${uuid()}.tmp`;
+  const descriptor = fs.openSync(tmp, 'wx', 0o600);
+  try {
+    try {
+      fs.writeFileSync(descriptor, `${JSON.stringify(value, null, 2)}\n`);
+      fs.fsyncSync(descriptor);
+    } finally {
+      fs.closeSync(descriptor);
+    }
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
 }
 
 export function readJson<T>(file: string): T {
@@ -104,14 +128,17 @@ export function readJsonIfExists<T>(file: string): T | null {
 }
 
 export function classifyTool(tool: string | undefined, input: Record<string, unknown> | undefined): ToolClass {
-  const name = (tool ?? '').toLowerCase();
-  const raw = JSON.stringify(input ?? {}).toLowerCase();
-  if (name.includes('web_search') || name.includes('search') || name.includes('browser')) return 'search';
-  if (name.includes('fetch') || name.includes('http_get') || name.includes('read_url')) return 'fetch';
-  if (name.includes('skill') || raw.includes('skill.md')) return 'skill';
-  if (name.includes('write') || name.includes('edit') || name.includes('apply_patch')) return 'write';
-  if (name.includes('exec') || name.includes('shell') || name.includes('bash')) return 'exec';
-  if (name.includes('read')) return 'read';
+  const name = (tool ?? '').toLowerCase().split('__').at(-1);
+  if (!name) return 'other';
+  if (['write', 'edit', 'multiedit', 'apply_patch', 'write_file', 'edit_file', 'notebookedit'].includes(name)) return 'write';
+  if (['bash', 'powershell', 'shell', 'shell_command', 'exec_command', 'exec'].includes(name)) return 'exec';
+  if (['web_search', 'websearch', 'search_query', 'search'].includes(name)) return 'search';
+  if (['webfetch', 'web_fetch', 'fetch', 'http_get', 'read_url'].includes(name)) return 'fetch';
+  if (name === 'skill') return 'skill';
+  if (['read', 'read_file', 'read_multiple_files'].includes(name)) {
+    const file = input?.file_path ?? input?.path;
+    return typeof file === 'string' && /(?:^|[/\\])SKILL\.md$/i.test(file) ? 'skill' : 'read';
+  }
   return 'other';
 }
 
@@ -121,11 +148,13 @@ export function normalizeEvent(host: Host, raw: Record<string, unknown>, cwd: st
     ? supplied as Record<string, unknown>
     : typeof supplied === 'string' ? { [raw.prompt !== undefined ? 'prompt' : 'text']: supplied } : {};
   const name = String(raw.tool_name ?? raw.tool ?? '');
+  const toolClass = classifyTool(name, input);
   const eventId = String(raw.event_id ?? uuid());
   const sessionId = String(raw.session_id ?? `local-${uuid()}`);
   const output = raw.tool_response ?? raw.tool_output ?? raw.last_assistant_message;
   const toolUseId = raw.tool_use_id ?? raw.tool_call_id;
   const kind = String(raw.kind ?? raw.hook_event_name ?? 'action.before');
+  const success = raw.success ?? (raw.is_error === true || raw.tool_error != null ? false : undefined);
   return {
     version: 1,
     event_id: eventId,
@@ -138,9 +167,8 @@ export function normalizeEvent(host: Host, raw: Record<string, unknown>, cwd: st
     ...(raw.stop_hook_active === true ? { stop_hook_active: true } : {}),
     kind: kind as GateEvent['kind'],
     ...(name ? { tool: name } : {}),
-    tool_class: classifyTool(name, input),
-    ...(kind === 'action.after' ? { success: typeof raw.success === 'boolean' ? raw.success
-      : raw.is_error !== true && raw.tool_error === undefined } : {}),
+    tool_class: toolClass,
+    ...(kind === 'action.after' && typeof success === 'boolean' ? { success } : {}),
     input,
     input_digest: sha256(JSON.stringify(input)),
     ...(output !== undefined ? { output_digest: sha256(JSON.stringify(output)) }

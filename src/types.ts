@@ -46,15 +46,22 @@ export type Decision =
   | { kind: 'deny'; reason: string; next_action?: string }
   | { kind: 'ask'; reason: string; next_action?: string }
   | { kind: 'context'; text: string }
-  | { kind: 'stop'; reason: string };
+  | { kind: 'stop'; reason: string }
+  | { kind: 'incomplete'; reason: string; next_action?: string };
 
-export type Stage = 'idle' | 'research' | 'design' | 'audit' | 'review' | 'commit' | 'approved' | 'limited' | 'blocked';
+export type Stage = 'idle' | 'research' | 'design' | 'audit' | 'review' | 'commit' | 'approved' | 'limited' | 'blocked'
+  | 'completed' | 'implementation' | 'reconciled' | 'committed' | 'cancelled';
+export type ProposalKind = 'design' | 'implementation';
 
 export interface ProjectState {
   version: 1;
   stage: Stage;
   round: number;
   proposal_id?: string | null;
+  kind?: ProposalKind;
+  review_batch?: string;
+  verdict?: Verdict;
+  delivery?: DeliveryRecord;
   design_hash: string | null;
   design_path: string | null;
   blocked_reason: string | null;
@@ -72,6 +79,8 @@ export interface HostHealth {
   nonce: string | null;
   probed_at: string | null;
   method?: 'live-host';
+  scope?: 'installation';
+  verified_paths?: Array<{ event: 'PreToolUse'; tool: string }>;
 }
 
 export interface HealthFile {
@@ -97,7 +106,23 @@ export interface Verdict {
   created_at: string;
   proposal_id?: string;
   manifest_hash?: string;
+  review_batch?: string;
   limitations?: string[];
+}
+
+export interface DeliveryRecord {
+  proposal_id: string;
+  verdict_hash: string;
+  approved_design_hash: string;
+  base_commit: string | null;
+  approved_tree: string;
+  staged_paths: string[];
+  scope_note?: string;
+  created_at: string;
+  attempt?: { host: Host; session_id: string; tool_use_id?: string };
+  actual_commit?: string;
+  actual_tree?: string;
+  outcome?: 'matched' | 'mismatch';
 }
 
 export interface ForceVector {

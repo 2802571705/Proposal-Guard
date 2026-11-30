@@ -163,7 +163,7 @@ test('错误的 YAML 字段类型返回校验结果', () => {
   assert.equal(validatePack(root, pack).ok, false);
 });
 
-test('同一证据服务超过两个轴时校验失败', () => {
+test('同一证据可以用具体引句支持多个轴', () => {
   const root = path.join(scratch, 'too-many-axes');
   fs.rmSync(root, { recursive: true, force: true });
   const pack = makeFixture(root);
@@ -179,8 +179,7 @@ test('同一证据服务超过两个轴时校验失败', () => {
     };
   }
   const result = validatePack(root, pack);
-  assert.equal(result.ok, false);
-  assert.ok(result.issues.some((issue) => issue.includes('超过两个')), result.issues.join('; '));
+  assert.equal(result.ok, true, result.issues.join('；'));
 });
 
 test('账本能发现被改写的记录', () => {
