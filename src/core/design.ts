@@ -456,6 +456,22 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
     graph.set(id, dependencies ?? []);
   }
   verifyGraph(graph, issues);
+  for (const [id] of artifacts) {
+    const pending = [id];
+    const visited = new Set<string>();
+    let reachesClaim = false;
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (claims.has(current)) {
+        reachesClaim = true;
+        break;
+      }
+      if (visited.has(current)) continue;
+      visited.add(current);
+      pending.push(...(graph.get(current) ?? []));
+    }
+    if (!reachesClaim) issues.push(`工件 ${id} 必须依赖至少一条主张，说明它服务于哪个设计目标`);
+  }
   return result();
 }
 

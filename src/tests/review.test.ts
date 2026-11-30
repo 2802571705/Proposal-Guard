@@ -85,6 +85,17 @@ test('does not report external review when the author model family is unknown', 
   assert.equal(validation.author_family_unknown, true);
 });
 
+test('rejects a claim-specific major finding without evidence refs', t => {
+  const { paths, batch } = fixture(t);
+  const { state, review } = batch();
+  review('first', {
+    recommendation: 'revise',
+    findings: [{ id: 'R1', severity: 'major', claim_id: 'C1', problem: 'Too broad', evidence_refs: [] }],
+  });
+  review('second');
+  assert.match(validateReviews(paths, state).errors.join(' '), /有效证据定位/);
+});
+
 test('rejects incomplete claim judgments, false transcript hashes, and repeated sessions', t => {
   const { paths, batch } = fixture(t);
   const { state, review } = batch();

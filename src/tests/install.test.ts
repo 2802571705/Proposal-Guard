@@ -192,6 +192,16 @@ test('DSH 卸载保留由其他 profile 独立链接的插件', () => {
   assert.ok(fs.existsSync(path.join(external, 'index.js')));
 });
 
+test('DSH 卸载清理已消失 profile 的归属', () => {
+  const home = path.join(scratch, 'dsh-stale-profile');
+  install({ host: 'dsh', home });
+  fs.rmSync(path.join(home, '.dsh', 'profiles', 'desktop'), { recursive: true, force: true });
+  const removed = uninstall({ host: 'dsh', home });
+  assert.ok(removed.length > 0);
+  assert.equal(fs.existsSync(path.join(home, '.dsh', 'proposal-guard', 'plugin')), false);
+  assert.equal(fs.existsSync(path.join(home, '.dsh', 'proposal-guard', 'ownership.json')), false);
+});
+
 test('安装后续宿主失败时恢复已修改的 Claude 配置', () => {
   const home = path.join(scratch, 'rollback');
   const settings = path.join(home, '.claude', 'settings.json');

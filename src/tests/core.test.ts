@@ -114,6 +114,15 @@ test('设计包通过双标注与逐轴校验', () => {
   assert.equal(result.hard_violations.length, 0);
 });
 
+test('工件必须依赖至少一条主张', () => {
+  const root = path.join(scratch, 'artifact-without-claim');
+  fs.rmSync(root, { recursive: true, force: true });
+  const pack = { ...makeFixture(root), artifacts: [{ id: 'A1', depends_on: [] }] };
+  const result = validatePack(root, pack);
+  assert.equal(result.ok, false);
+  assert.match(result.issues.join('; '), /工件 A1 必须依赖至少一条主张/);
+});
+
 test('review_contract 缺少 core_only 时校验失败', () => {
   const root = path.join(scratch, 'missing-core-only');
   fs.rmSync(root, { recursive: true, force: true });
@@ -201,19 +210,29 @@ test('状态机按顺序推进并在三轮后阻塞', () => {
   let state = initialState();
   state = advance(state, 'research');
   state = advance(state, 'design');
-  state = advance(state, 'audit');
   state = advance(state, 'review');
   assert.equal(state.stage, 'review');
   assert.throws(() => advance(state, 'approved'), /cannot advance/);
   state = failToDesign(state, '第一轮');
   assert.equal(state.stage, 'design');
-  state = advance(state, 'audit');
   state = advance(state, 'review');
   state = failToDesign(state, '第二轮');
-  state = advance(state, 'audit');
+  assert.equal(state.stage, 'design');
   state = advance(state, 'review');
   state = failToDesign(state, '第三轮');
   assert.equal(state.stage, 'blocked');
+});
+
+test('实现路径从评审走到提交', () => {
+  let state = initialState();
+  state = advance(state, 'research');
+  state = advance(state, 'design');
+  state = advance(state, 'review');
+  state = advance(state, 'implementation');
+  state = advance(state, 'reconciled');
+  state = advance(state, 'committed');
+  assert.equal(state.stage, 'committed');
+  assert.throws(() => advance(state, 'review'), /cannot advance/);
 });
 
 test('设计目标只认项目内的设计目录', () => {

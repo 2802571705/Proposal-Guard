@@ -498,6 +498,21 @@ function uninstallDsh(home: string, dir: string, name: string, changes: Changes,
     }
     delete ownership.profiles[name];
   }
+  for (const profileName of Object.keys(ownership.profiles)) {
+    const { pkgFile, link } = dshProfile(home, profileName);
+    const profileDir = path.join(home, '.dsh', 'profiles', profileName);
+    let pkg: DshProfile | null = null;
+    try {
+      pkg = readJsonIfExists<DshProfile>(pkgFile);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    const dependency = pkg?.dependencies?.[PLUGIN_PACKAGE];
+    const referenced = pointsAt(link, target) ||
+      (dependency?.startsWith('link:') && path.resolve(path.dirname(pkgFile), dependency.slice('link:'.length)) === target) ||
+      pkg?.dsh?.profile?.bundles?.includes(PLUGIN_PACKAGE) === true;
+    if (!fs.existsSync(profileDir) || !referenced) delete ownership.profiles[profileName];
+  }
   const profiles = path.join(home, '.dsh', 'profiles');
   const profileNames = fs.existsSync(profiles) ? fs.readdirSync(profiles, { withFileTypes: true })
     .filter(item => item.isDirectory() || item.isSymbolicLink()).map(item => item.name) : [];

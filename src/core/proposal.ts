@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Host, ProjectState, ProposalKind } from '../types.js';
 import { Ledger } from './ledger.js';
-import { initialState, loadState } from './state.js';
+import { initialState, LEGACY_STAGES, loadState } from './state.js';
 import { now, projectPaths, proposalPaths, readJsonIfExists, uuid, withLock, writeJson } from './util.js';
 
 type Paths = ReturnType<typeof projectPaths>;
@@ -13,7 +13,8 @@ type Binding = {
 type Sessions = Record<string, Binding>;
 
 export function isActive(state: ProjectState): boolean {
-  return !!state.kind && !['idle', 'completed', 'committed', 'cancelled'].includes(state.stage);
+  return !!state.kind && !['idle', 'completed', 'committed', 'cancelled'].includes(state.stage)
+    && !LEGACY_STAGES.has(state.stage);
 }
 
 export function listProposals(project: Paths): ProjectState[] {

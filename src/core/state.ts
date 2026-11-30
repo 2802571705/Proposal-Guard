@@ -2,10 +2,12 @@ import type { ProjectState, Stage } from '../types.js';
 import { now, readJsonIfExists, writeJson } from './util.js';
 
 const TRANSITIONS: Partial<Record<Stage, Stage[]>> = {
-  idle: ['research'], research: ['design'], design: ['audit', 'review'], audit: ['review'],
-  review: ['commit', 'implementation', 'completed'], commit: ['approved', 'limited'],
+  idle: ['research'], research: ['design'], design: ['review'],
+  review: ['implementation', 'completed'],
   implementation: ['reconciled'], reconciled: ['committed'],
 };
+
+export const LEGACY_STAGES: ReadonlySet<Stage> = new Set(['audit', 'commit', 'approved', 'limited']);
 
 export function initialState(): ProjectState {
   return {

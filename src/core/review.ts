@@ -39,7 +39,8 @@ const instructions = `# 评审说明
 - 每位评审写一个版本为 2 的 JSON 文件。填入 design.json 中的 proposal_id、review_batch、design_hash、input_digest，以及 reviewer_id、session_id、provider、model、model_family、summary、recommendation（approve / limited / revise / blocked）、created_at。
 - information_isolation 填 cold / shared / unknown，并保留实际身份和模型。会话、隔离和模型家族由提交方声明。
 - claim_assessments 覆盖所有关键主张。每项提供 claim_id、judgment（supported / partially_supported / insufficient / contradicted）、rationale 和 evidence_refs（设计证据 ID）。有过度断言时可提供 revised_wording。
-- findings 每项提供 id、severity（fatal / major / minor / must_verify）、可选 claim_id、problem、evidence_refs。请具体说明可核对的问题。复核时保留原始文件，在 chair.json 中追加对发现的处理结论。
+- findings 每项提供 id、severity（fatal / major / minor / must_verify）、可选 claim_id、problem、evidence_refs。claim_id 上的 fatal、major、must_verify 必须给出至少一条有效证据引用；结构性问题写明设计位置、依赖或反例。请具体说明可核对的问题。复核时保留原始文件，在 chair.json 中追加对发现的处理结论。
+- core_only 要求逐项核对 artifacts 是否服务于关键主张或必要约束。发现额外模块、依赖、范围或防御性测试时写入 findings，并说明它删掉后哪个目标仍然成立。
 - 可附 prompt_text、response_text 原文，工具会计算 SHA-256。只有摘要时可填 prompt_hash、response_hash，视为声明。相同评审内容会提示核对。
 - 汇总时检查意见分歧、已有工作和引证、需要核实的事实以及多个 minor 是否共同削弱关键主张。可保留 research-idea-review 的 09_meta_reviews.json、10_chair.json，只导入与本次审查对应的上游记录。
 - chair.json 使用本批次 design.json 的 proposal_id、review_batch、design_hash、input_digest，以及 review-report 输出的 validation.reviews_digest。填写 summary、findings、claim_resolutions。findings 的每项写 review_batch、design_hash、reviewer_id、finding_id、status（resolved / open）及 resolution。claim_resolutions 的每项写 claim_id、status（resolved / limited / open）、rationale 和 evidence_refs。引用上游材料时，填写 upstream: { proposal_id, mapping }，其中 mapping 说明它与本提案设计、主张和评审记录的对应关系。
@@ -386,7 +387,9 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
       for (const finding of rawFindings.map(object)) {
         if (!nonempty(finding.id) || findingIds.has(finding.id) || !oneOf(finding.severity, severities) ||
             (finding.claim_id !== undefined && !claimIds.has(finding.claim_id)) || !nonempty(finding.problem) ||
-            !refs(finding.evidence_refs, evidenceIds)) {
+            !refs(finding.evidence_refs, evidenceIds) ||
+            (finding.claim_id !== undefined && finding.severity !== 'minor'
+              && !(finding.evidence_refs as unknown[]).length)) {
           throw new Error('发现缺少唯一 ID、问题理由或有效证据定位');
         }
         findingIds.add(finding.id);
