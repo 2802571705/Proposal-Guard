@@ -14,6 +14,8 @@ const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 const sourceKinds = ['empirical_paper', 'review', 'official_documentation', 'source_code', 'readme', 'technical_blog', 'unknown'] as const;
 const materialKinds = ['full_text', 'abstract', 'code', 'api_documentation', 'web_page', 'unknown'] as const;
 const upstreamArtifacts = ['01_plan.json', '04_fulltext.json', '05_reviews.json', '06_landscape.json', '09_meta_reviews.json', '10_chair.json'] as const;
+const gapSources = ['authors_admit', 'inferred'] as const;
+const qualityTiers = ['high', 'medium', 'low'] as const;
 
 interface EvidenceMetadata {
   source_kind?: typeof sourceKinds[number];
@@ -205,6 +207,8 @@ function normalizedMetadata(input: EvidenceMetadata, url: URL, text: string, htm
     if (typeof artifact !== 'object' || artifact === null || !Object.keys(artifact).length) {
       throw new Error('上游研究工件必须包含结构化 JSON');
     }
+    const problems = validateUpstreamArtifact(upstream_artifact, artifact);
+    if (problems.length) throw new Error(problems.join('；'));
   }
   if (process_kind && process_kind !== 'search' && process_kind !== 'skill') throw new Error('过程材料类型必须是 search 或 skill');
   const githubVersion = url.pathname.match(/\/(?:blob|tree)\/([a-f0-9]{40})(?:\/|$)/i)?.[1]
@@ -458,6 +462,73 @@ export function researchProcessStatus(
   return { search: status('search'), skill: status('skill') };
 }
 
+function structuredRows(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) return value.map((item) => object(item));
+  const fields = object(value);
+  for (const key of ['papers', 'reviews', 'fulltext', 'items']) {
+    if (Array.isArray(fields[key])) return (fields[key] as unknown[]).map((item) => object(item));
+  }
+  return Object.values(fields).filter((item) => typeof item === 'object' && item !== null).map((item) => object(item));
+}
+
+function validateUpstreamArtifact(name: string, value: unknown): string[] {
+  let entries: Record<string, unknown>[];
+  if (name === '04_fulltext.json') {
+    entries = structuredRows(value);
+    if (!entries.length || entries.some((row) => !isText(row.paper_id)
+      || (!isText(row.status) && !isText(row.text_path) && row.pages === undefined && !isText(row.error)))) {
+      return ['04_fulltext.json 必须逐篇记录论文编号、全文状态或失败原因'];
+    }
+    return [];
+  }
+  if (name === '05_reviews.json') {
+    entries = structuredRows(value);
+    if (!entries.length || entries.some((row) => !isText(row.paper_id) || !Object.keys(object(row.quality)).length
+      || !Array.isArray(row.limitations))) {
+      return ['05_reviews.json 必须逐篇记录正文精读、质量档位和局限'];
+    }
+    return [];
+  }
+  if (name === '06_landscape.json') {
+    const gaps = rows(object(value).gaps);
+    if (!gaps.length) return ['06_landscape.json 必须包含研究空白'];
+    for (const gap of gaps) {
+      if (!isText(gap.title) || !isText(gap.description) || !gapSources.includes(gap.source as typeof gapSources[number])
+        || !isText(gap.why_it_matters) || !rows(gap.evidence).length || !rows(gap.closest_read).length
+        || !Array.isArray(gap.check_queries) || gap.check_queries.length < 2
+        || gap.check_queries.some((query) => !isText(query))) {
+        return ['06_landscape.json 的研究空白必须包含证据、最近似工作、补查检索式和判断来源'];
+      }
+    }
+    return [];
+  }
+  if (name === '09_meta_reviews.json') {
+    entries = structuredRows(value);
+    if (!entries.length) return ['09_meta_reviews.json 必须包含元评审记录'];
+    for (const row of entries) {
+      const review = object(row.review);
+      if (!isText(row.proposal_id) || !rows(review.causes_of_death).length || !Object.keys(object(review.feasibility)).length
+        || !Object.keys(object(review.cheapest_falsification)).length) {
+        return ['09_meta_reviews.json 必须记录撞车、失败原因、可行性和最便宜的证伪实验'];
+      }
+    }
+    return [];
+  }
+  if (name === '10_chair.json') {
+    entries = structuredRows(value);
+    if (!entries.length) return ['10_chair.json 必须包含综合评审记录'];
+    for (const row of entries) {
+      const summary = object(row.summary);
+      if (!isText(row.proposal_id) || !Array.isArray(summary.overlap_check) || !Array.isArray(summary.disagreements)
+        || !Object.keys(object(summary.first_experiment)).length || !Array.isArray(summary.must_verify)) {
+        return ['10_chair.json 必须记录逐篇撞车核对、分歧、首个实验和待核实事项'];
+      }
+    }
+    return [];
+  }
+  return [];
+}
+
 export function validateResearch(root: string, proposalId: string, file = projectPaths(root).research): string[] {
   const issues: string[] = [];
   try {
@@ -501,13 +572,22 @@ export function validateResearch(root: string, proposalId: string, file = projec
     const works = new Set<string>();
     if (research.prior_work !== undefined && !Array.isArray(research.prior_work)) issues.push('prior_work 必须是已有工作列表');
     let comparisons = 0;
+    let fullTexts = 0;
+    let qualityAssessments = 0;
     for (const item of rows(research.prior_work)) {
       const record = isText(item.fetch_event_id) ? verified.get(item.fetch_event_id) : undefined;
       if (!record || !isText(item.comparison) || (!legacy && (!isText(item.relevance) || !isText(item.limitations)))) {
         issues.push('每项 prior_work 必须引用可核对材料，并说明比较、相关性和限制');
         continue;
       }
-      const keys = workKeys(object(record.payload));
+      const payload = object(record.payload);
+      if (payload.material_kind === 'full_text') fullTexts += 1;
+      if (depth === 'literature') {
+        if (!qualityTiers.includes(item.quality as typeof qualityTiers[number])) {
+          issues.push(`文献研究必须为 ${item.fetch_event_id} 标注 high、medium 或 low 质量档位`);
+        } else qualityAssessments += 1;
+      }
+      const keys = workKeys(payload);
       if (keys.some((key) => works.has(key))) {
         issues.push(`prior_work 重复列出同一工作：${item.fetch_event_id}`);
       } else comparisons += 1;
@@ -516,8 +596,42 @@ export function validateResearch(root: string, proposalId: string, file = projec
     if (legacy && ![...verified.values()].some((record) => record.kind === 'evidence.fetch')) {
       issues.push('旧版研究声明缺少本提案可核对的联网抓取快照');
     }
-    if (depth !== 'local' && comparisons === 0) issues.push('prior_work 必须包含针对当前提案的已有工作比较');
-    if (depth !== 'local' && !isText(research.gap)) issues.push('gap 必须说明本提案拟填补的研究空白');
+    if (depth === 'comparative' && comparisons < 2) issues.push('comparative 研究必须比较至少两个不同的已有工作');
+    if (depth === 'literature' && comparisons < 2) issues.push('literature 研究必须比较至少两个不同的已有工作');
+    if (depth === 'literature' && fullTexts === 0) issues.push('literature 研究必须至少引用一份可核对的全文材料');
+    if (depth === 'literature' && qualityAssessments === 0) issues.push('literature 研究必须给出文献质量判断');
+    if (!legacy && depth !== 'local') {
+      const gaps = rows(research.gaps);
+      if (!Array.isArray(research.gaps) || !gaps.length) {
+        issues.push('gaps 必须以结构化条目说明本提案拟填补的研究空白');
+      }
+      const gapIds = new Set<string>();
+      for (const [index, gap] of gaps.entries()) {
+        const label = isText(gap.id) ? gap.id : `第 ${index + 1} 条`;
+        if (!isText(gap.id) || gapIds.has(gap.id)) issues.push(`gaps ${label} 的 id 必须唯一且非空`);
+        else gapIds.add(gap.id);
+        if (!isText(gap.description)) issues.push(`gaps ${label} 必须说明空白内容`);
+        if (!gapSources.includes(gap.source as typeof gapSources[number])) {
+          issues.push(`gaps ${label} 的 source 必须是 authors_admit 或 inferred`);
+        }
+        if (!isText(gap.why_it_matters)) issues.push(`gaps ${label} 必须说明为什么重要`);
+        const refs = gap.evidence_refs;
+        if (!Array.isArray(refs) || !refs.length || !refs.every((id) => isText(id) && verified.has(id))) {
+          issues.push(`gaps ${label} 必须引用本提案可核对的证据`);
+        }
+        const closest = rows(gap.closest_work);
+        if (!closest.length) issues.push(`gaps ${label} 必须列出最近似工作`);
+        for (const work of closest) {
+          if (!isText(work.work_id) || !isText(work.overlap) || !isText(work.difference) || !isText(work.locator)) {
+            issues.push(`gaps ${label} 的最近似工作必须说明重合、差异和定位`);
+          }
+        }
+        const queries = gap.check_queries;
+        if (!Array.isArray(queries) || queries.length < 2 || queries.some((query) => !isText(query))) {
+          issues.push(`gaps ${label} 必须给出至少两条补查检索式`);
+        }
+      }
+    }
 
     const statuses = researchProcessStatus(records, research, new Set(verified.keys()));
     for (const kind of ['search', 'skill'] as const) {
@@ -532,8 +646,15 @@ export function validateResearch(root: string, proposalId: string, file = projec
     for (const item of rows(research.upstream_artifacts)) {
       const record = isText(item.fetch_event_id) ? verified.get(item.fetch_event_id) : undefined;
       const artifact = object(record?.payload).upstream_artifact;
-      if (!artifact || item.artifact !== artifact || !isText(item.relevance)) {
+      if (!record || !artifact || item.artifact !== artifact || !isText(item.relevance)) {
         issues.push('上游研究工件必须匹配本提案保存的工件类型，并说明与当前提案的关系');
+        continue;
+      }
+      try {
+        const data: unknown = JSON.parse(snapshotBytes(root, record).toString('utf8'));
+        issues.push(...validateUpstreamArtifact(String(artifact), data));
+      } catch (error) {
+        issues.push(`${String(artifact)} 无法解析：${error instanceof Error ? error.message : String(error)}`);
       }
     }
   } catch (error) {

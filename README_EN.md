@@ -30,7 +30,7 @@ Uninstall with the same host and scope flags. The installer keeps configurations
 ## Use
 
 1. Run `start --kind design` for a design or `--kind implementation` for implementation. In a host session, send `proposal-guard: start design` or `proposal-guard: attach <id>` to opt the current turn into the workflow.
-2. Choose research depth based on the uncertainties and record material at the returned path. Write the design pack, run `review`, and give reviewers the frozen directory and review instructions.
+2. Choose research depth based on the uncertainties and record material at the returned path. Each research gap must cite evidence, closest work, and check queries. Write the design pack, run `review`, and give reviewers the frozen directory and review instructions.
 3. Use `verdict` to record the design decision. For implementation, stage the intended code after implementing, run `verify --final`, then reconcile the actual commit receipt.
 4. Use `review-report` to export original materials, assessments and dispositions as JSON. Use `archive` for a completed or cancelled proposal.
 

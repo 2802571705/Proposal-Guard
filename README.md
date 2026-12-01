@@ -30,7 +30,7 @@ node dist/cli.js install --host claude
 ## 使用
 
 1. 运行 `start --kind design` 创建纯设计提案，或用 `--kind implementation` 创建实施提案。在宿主中可以发送 `proposal-guard: start design` 或 `proposal-guard: attach <id>`，把当前轮次明确纳入流程。
-2. 按关键不确定性选择调研深度，在返回路径记录研究材料。写设计包并运行 `review`。评审者使用冻结目录中的材料和评审说明。
+2. 按关键不确定性选择调研深度，在返回路径记录研究材料。研究空白要逐条引用证据、最近似工作和补查检索式。写设计包并运行 `review`。评审者使用冻结目录中的材料和评审说明。
 3. 用 `verdict` 记录设计裁决。纯设计到此完成。实施提案在实现后暂存文件，运行 `verify --final`，再从实际 Git 提交收取并核对提交凭证。
 4. 用 `review-report` 导出含原始材料、评审意见和处置的 JSON。对已取消或完成的提案可运行 `archive`。
 

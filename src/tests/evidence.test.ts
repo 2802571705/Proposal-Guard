@@ -64,20 +64,35 @@ test('研究校验根据关键不确定性核对材料，识别重复工作', as
   const imported = ['https://example.org/reference', 'https://example.com/reference'].map((url) =>
     saveEvidence(root, 'proposal', { method: 'import', url, bytes: Buffer.from('prior work'), content_type: 'text/plain' }));
   assert.equal(imported[0]!.source.snapshot_path, imported[1]!.source.snapshot_path);
+  const second = saveEvidence(root, 'proposal', {
+    method: 'import', url: 'https://example.net/other', bytes: Buffer.from('another prior work'), content_type: 'text/plain',
+  });
+  const prior = (source: typeof fetched.source) => ({
+    fetch_event_id: source.fetch_event_id, comparison: '说明与当前设计的区别。',
+    relevance: '与当前设计有相同的目标。', limitations: '环境与目标项目不同。',
+  });
   const research = {
     proposal_id: 'proposal',
     depth: 'comparative',
     rationale: '比较现有工作与提案目标的重叠。',
     uncertainties: [{ question: '现有工作是否覆盖当前设计？', fetch_event_ids: [fetched.source.fetch_event_id] }],
-    prior_work: [fetched].map(({ source }) => ({
-      fetch_event_id: source.fetch_event_id, comparison: '说明与当前设计的区别。',
-      relevance: '与当前设计有相同的目标。', limitations: '环境与目标项目不同。',
-    })),
-    gap: '研究空白说明',
+    prior_work: [prior(fetched.source), prior(second.source)],
+    gaps: [{
+      id: 'G1', description: '现有工作没有覆盖当前设计。', source: 'inferred',
+      evidence_refs: [fetched.source.fetch_event_id, second.source.fetch_event_id],
+      closest_work: [{ work_id: 'reference', overlap: '目标相同。', difference: '环境不同。', locator: '摘要与实验设置' }],
+      check_queries: ['reference design comparison', 'prior work environment difference'],
+      why_it_matters: '如果已有工作已经覆盖该设计，就没有继续研究的必要。',
+    }],
   };
   const researchFile = path.join(projectPaths(root).guard, 'research.json');
   fs.writeFileSync(researchFile, JSON.stringify(research));
   assert.deepEqual(validateResearch(root, 'proposal'), []);
+  const looseGap = { ...research, gap: '研究空白说明' } as Record<string, unknown>;
+  delete looseGap.gaps;
+  fs.writeFileSync(researchFile, JSON.stringify(looseGap));
+  assert.ok(validateResearch(root, 'proposal').some((issue) => issue.includes('gaps')));
+  fs.writeFileSync(researchFile, JSON.stringify(research));
   const duplicateResearch = {
     ...research,
     prior_work: [...research.prior_work, ...imported.map(({ source }) => ({
