@@ -61,13 +61,13 @@ Hook enforcement is opt-in by host session and proposal turn. Keep the ID return
 
 - 证据使用 `id`、`source_id`、`fetch_event_id`、`context_window`、`context_hash` 和两条 `labels`。上下文摘录从原文确定，显式 `context_start`、`context_end` 使用 UTF-8 字节，主张引句 `quote_start`、`quote_end` 使用 UTF-16 下标。
 - 标注使用 `{annotator, read_event_id, force_by_axis}` 和主张级的 `{annotator, read_event_ids, force_by_axis}`。读记录来自 `event.payload.read_event_id`，读者和会话信息属于报名方声明。
-- 关键主张应有支持证据和可观察的 `falsifier`。新提案可填写 `{observation, failure_condition}`。 `counter_evidence` 写 `{evidence_id, issue, conditions}`。
+- 关键主张应有支持证据和可执行的 `falsifier`，填写 `{observation, dataset, baseline, metric, failure_condition, timebox, decision}` 七项。 `counter_evidence` 写 `{evidence_id, issue, conditions}`。
 - `relation`、`modality`、`scope`、`temporality`、`numeric` 是诊断维度。等级 `0–3` 表示可比力度， `null` 表示不适用， `unknown` 表示待判断。对有证据的维度用逐轴引句与担保。可以用 `evidence_roles_by_axis.<axis>.<id>` 写 `role`、`warrant`、`conditions` 和可选 `quote`。角色包括 `necessary`、`supporting`、`supplementary`、`counter`。同一证据可用具体引句支持多个维度。
 - 五轴用于定位过度断言。评审还要核对来源类型、适用条件、反对证据、组合主张与失效条件。测试通过和合法字段都不能证明论证成立。
 
 ## 冻结评审与实际交付 / Review and delivery
 
-`review` 返回评审目录。目录中的 `review-instructions.md` 是评审 JSON 的字段说明。 `design.pack`、研究记录、引用证据清单和内容副本共同构成输入。两份评审分别覆盖全部关键主张，记录 `supported`、`partially_supported`、`insufficient` 或 `contradicted`，并说明原因。材料同时保存文字意见、范围、发现与处置。原始提示或回复存在时可重算其哈希，单独上报的哈希标为声明。模型家族与信息隔离分开报告。
+`review` 返回评审目录。目录中的 `review-instructions.md` 是评审 JSON 的字段说明。 `design.pack`、研究记录、引用证据清单和内容副本共同构成输入。两份评审分别覆盖全部关键主张，记录 `supported`、`partially_supported`、`insufficient` 或 `contradicted`，并说明原因。每份评审还要填写 `review_matrix`，覆盖 problem、novelty、method、data、baseline、metrics、analysis、feasibility、alternatives、falsification 十个维度，并给出判断和理由。评审引用证据时只能使用该主张列出的证据。材料同时保存文字意见、范围、发现与处置。原始提示或回复存在时可重算其哈希，单独上报的哈希标为声明。模型家族与信息隔离分开报告。
 
 存在分歧或重要问题时，可用 `review-report` 取得评审摘要并在 `chair.json` 中保留处置。综合意见可附上游 `09_meta_reviews.json` 与 `10_chair.json`，同时明确两者和当前提案的对应关系。经修订后，新的评审批次保留此前的材料和意见。
 

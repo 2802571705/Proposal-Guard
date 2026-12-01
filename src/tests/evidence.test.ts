@@ -139,7 +139,15 @@ test('五轴区分适用性、零等级、必要证据和辅助证据', async (t
     })),
     evidence_by_axis: { relation: ['E1', 'E2'] },
     evidence_roles_by_axis: { relation: { E1: role(evidence[0]!, 'supporting'), E2: role(evidence[1]!, 'supplementary') } },
-    falsifier: { observation: '在当前版本复测该行为', failure_condition: '行为不可复现' },
+    falsifier: {
+      observation: '在当前版本复测该行为',
+      dataset: '本仓的最小复现用例',
+      baseline: '未应用该设计的同一用例',
+      metric: '行为是否复现',
+      failure_condition: '行为不可复现',
+      timebox: '一个验证批次',
+      decision: '不可复现即停止该主张',
+    },
     load_bearing: true, depends_on: [],
   };
   const pack = {

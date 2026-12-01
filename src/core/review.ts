@@ -15,6 +15,9 @@ const inputFiles = ['design.pack', 'research.json', 'evidence-manifest.json', 'r
 const reservedFiles = new Set<string>([...inputFiles, 'design.json', 'chair.json', '09_meta_reviews.json', '10_chair.json']);
 const judgments = ['supported', 'partially_supported', 'insufficient', 'contradicted'];
 const severities = ['fatal', 'major', 'minor', 'must_verify'];
+const reviewDimensions = ['problem', 'novelty', 'method', 'data', 'baseline', 'metrics', 'analysis', 'feasibility',
+  'alternatives', 'falsification'];
+const matrixJudgments = ['adequate', 'partial', 'inadequate', 'not_applicable'];
 
 export interface FrozenReviewInputs {
   version: 1;
@@ -39,11 +42,14 @@ const instructions = `# 评审说明
 - 每位评审写一个版本为 2 的 JSON 文件。填入 design.json 中的 proposal_id、review_batch、design_hash、input_digest，以及 reviewer_id、session_id、provider、model、model_family、summary、recommendation（approve / limited / revise / blocked）、created_at。
 - information_isolation 填 cold / shared / unknown，并保留实际身份和模型。会话、隔离和模型家族由提交方声明。
 - claim_assessments 覆盖所有关键主张。每项提供 claim_id、judgment（supported / partially_supported / insufficient / contradicted）、rationale 和 evidence_refs（设计证据 ID）。有过度断言时可提供 revised_wording。
-- findings 每项提供 id、severity（fatal / major / minor / must_verify）、可选 claim_id、problem、evidence_refs。claim_id 上的 fatal、major、must_verify 必须给出至少一条有效证据引用；结构性问题写明设计位置、依赖或反例。请具体说明可核对的问题。复核时保留原始文件，在 chair.json 中追加对发现的处理结论。
+- review_matrix 必填，覆盖 problem（问题）、novelty（新意）、method（方法）、data（数据）、baseline（基线）、metrics（指标）、analysis（分析）、feasibility（可行性）、alternatives（替代方案）、falsification（证伪）。每项写 judgment（adequate / partial / inadequate / not_applicable）和 rationale；not_applicable 也要说明理由。
+- findings 每项提供 id、severity（fatal / major / minor / must_verify）、可选 claim_id、problem、evidence_refs。claim_id 上的 fatal、major、must_verify 必须给出至少一条属于该主张的有效证据引用；结构性问题写明设计位置、依赖或反例。请具体说明可核对的问题。复核时保留原始文件，在 chair.json 中追加对发现的处理结论。
 - core_only 要求逐项核对 artifacts 是否服务于关键主张或必要约束。发现额外模块、依赖、范围或防御性测试时写入 findings，并说明它删掉后哪个目标仍然成立。
+- 五轴 0-3 的锚点：relation 0 提及或定义、1 描述性、2 相关性、3 因果；modality 0 可能、1 提示、2 显示、3 证明；scope 0 单个案例、1 部分、2 多数、3 全部；temporality 0 明确时间点、1 当前、2 短期、3 长期或无条件；numeric 0 无数值、1 近似、2 精确、3 精确且带区间。等级是工程约定，不表示统计标定。
+- 证据角色：necessary 不可替代，supporting 可替代但任一条力度不明即可质疑，supplementary 只补背景，counter 必须写适用条件。逐轴报告一致与分歧，不合并成单一总分。
 - 可附 prompt_text、response_text 原文，工具会计算 SHA-256。只有摘要时可填 prompt_hash、response_hash，视为声明。相同评审内容会提示核对。
 - 汇总时检查意见分歧、已有工作和引证、需要核实的事实以及多个 minor 是否共同削弱关键主张。可保留 research-idea-review 的 09_meta_reviews.json、10_chair.json，只导入与本次审查对应的上游记录。
-- chair.json 使用本批次 design.json 的 proposal_id、review_batch、design_hash、input_digest，以及 review-report 输出的 validation.reviews_digest。填写 summary、findings、claim_resolutions。findings 的每项写 review_batch、design_hash、reviewer_id、finding_id、status（resolved / open）及 resolution。claim_resolutions 的每项写 claim_id、status（resolved / limited / open）、rationale 和 evidence_refs。引用上游材料时，填写 upstream: { proposal_id, mapping }，其中 mapping 说明它与本提案设计、主张和评审记录的对应关系。
+- chair.json 使用本批次 design.json 的 proposal_id、review_batch、design_hash、input_digest，以及 review-report 输出的 validation.reviews_digest。填写 summary、findings、claim_resolutions。findings 的每项写 review_batch、design_hash、reviewer_id、finding_id、status（resolved / open）及 resolution。关闭非 minor 发现时还需给出属于该主张的 evidence_refs，或 design_refs、counterexample、boundary 之一；只有结论理由不算关闭依据。claim_resolutions 的每项写 claim_id、status（resolved / limited / open）、rationale 和 evidence_refs。引用上游材料时，填写 upstream: { proposal_id, mapping }，其中 mapping 说明它与本提案设计、主张和评审记录的对应关系。
 `;
 
 function jsonBytes(value: unknown): Buffer {
@@ -207,6 +213,15 @@ function refs(value: unknown, knownIds: Set<unknown>): boolean {
   return Array.isArray(value) && value.every(id => nonempty(id) && knownIds.has(id)) && new Set(value).size === value.length;
 }
 
+function hasClosureBasis(item: Record<string, unknown>, target: Record<string, unknown>,
+  claimEvidence: Map<string, Set<string>>, evidenceIds: Set<unknown>): boolean {
+  const allowed = target.claim_id !== undefined
+    ? claimEvidence.get(target.claim_id as string) ?? new Set<string>() : evidenceIds;
+  if (Array.isArray(item.evidence_refs) && item.evidence_refs.length > 0 && refs(item.evidence_refs, allowed)) return true;
+  if (Array.isArray(item.design_refs) && item.design_refs.length > 0 && item.design_refs.every(nonempty)) return true;
+  return nonempty(item.counterexample) || nonempty(item.boundary);
+}
+
 function bound(record: Record<string, unknown>, frozen: FrozenReviewInputs): boolean {
   return ['proposal_id', 'review_batch', 'design_hash', 'input_digest'].every(key => record[key] === frozen[key as keyof FrozenReviewInputs]);
 }
@@ -339,6 +354,18 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
   const frozenEvidenceIds = new Set(material.manifest.snapshots.map(item => object(item.record.payload).fetch_event_id));
   const evidenceIds = new Set(Array.isArray(pack.evidence) ? pack.evidence.map(object)
     .filter(item => frozenEvidenceIds.has(item.fetch_event_id)).map(item => item.id) : []);
+  const claimEvidence = new Map<string, Set<string>>();
+  for (const claim of claims) {
+    const allowed = new Set<string>();
+    for (const value of Object.values(object(claim.evidence_by_axis))) {
+      for (const id of Array.isArray(value) ? value : []) if (nonempty(id)) allowed.add(id);
+    }
+    for (const counter of Array.isArray(claim.counter_evidence) ? claim.counter_evidence : []) {
+      const id = object(counter).evidence_id;
+      if (nonempty(id)) allowed.add(id);
+    }
+    if (nonempty(claim.id)) claimEvidence.set(claim.id, allowed);
+  }
   const authors = new Set(claims.map(claim => claim.author).filter(nonempty).map(normalize));
   const authorFamilies = new Set(claims.map(claim => claim.author_model_family).filter(nonempty).map(normalize));
   const authorFamiliesKnown = claims.length > 0 && claims.every(claim => nonempty(claim.author_model_family));
@@ -359,14 +386,24 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
     try {
       const row = readRecord(doc);
       const { version, reviewer_id, session_id, provider, model, model_family, summary, information_isolation, recommendation,
-        claim_assessments, findings: rawFindings, created_at } = row;
+        claim_assessments, review_matrix, findings: rawFindings, created_at } = row;
       if (version !== 2 || !bound(row, frozen) || !nonempty(reviewer_id) || !nonempty(session_id) ||
           !nonempty(provider) || !nonempty(model) || !nonempty(model_family) || !nonempty(summary) ||
           !nonempty(created_at) || !Number.isFinite(Date.parse(created_at)) ||
           !oneOf(information_isolation, ['cold', 'shared', 'unknown']) || !oneOf(recommendation, ['approve', 'limited', 'revise', 'blocked']) ||
-          !Array.isArray(claim_assessments) || !Array.isArray(rawFindings)) {
+          !Array.isArray(claim_assessments) || !Array.isArray(review_matrix) || !Array.isArray(rawFindings)) {
         throw new Error('评审记录的结构或批次有误');
       }
+      const matrixSeen = new Set<string>();
+      for (const entry of review_matrix.map(object)) {
+        if (!oneOf(entry.dimension, reviewDimensions) || matrixSeen.has(entry.dimension as string) ||
+            !oneOf(entry.judgment, matrixJudgments) || !nonempty(entry.rationale) ||
+            (entry.evidence_refs !== undefined && !refs(entry.evidence_refs, evidenceIds))) {
+          throw new Error('评审矩阵的维度、判断、理由或证据定位有误');
+        }
+        matrixSeen.add(entry.dimension as string);
+      }
+      if (matrixSeen.size !== reviewDimensions.length) throw new Error('评审矩阵必须覆盖全部十个维度');
       const reviewer = normalize(reviewer_id);
       const session = normalize(session_id);
       const family = normalize(model_family);
@@ -374,10 +411,11 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
       const assessedClaims = new Set<unknown>();
       const concerns: unknown[] = [];
       for (const assessment of claim_assessments.map(object)) {
+        const allowedEvidence = claimEvidence.get(assessment.claim_id as string) ?? new Set<string>();
         if (!claimIds.has(assessment.claim_id) || assessedClaims.has(assessment.claim_id) ||
-            !oneOf(assessment.judgment, judgments) || !nonempty(assessment.rationale) || !refs(assessment.evidence_refs, evidenceIds) ||
+            !oneOf(assessment.judgment, judgments) || !nonempty(assessment.rationale) || !refs(assessment.evidence_refs, allowedEvidence) ||
             (oneOf(assessment.judgment, ['supported', 'partially_supported']) && !(assessment.evidence_refs as string[]).length)) {
-          throw new Error('主张语义评审缺少有效判断、理由或证据定位');
+          throw new Error('主张语义评审缺少有效判断、理由或属于该主张的证据定位');
         }
         assessedClaims.add(assessment.claim_id);
         if (assessment.judgment !== 'supported' && requiredClaims.includes(assessment.claim_id)) concerns.push(assessment.claim_id);
@@ -385,12 +423,14 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
       if (requiredClaims.some(id => !assessedClaims.has(id))) throw new Error('语义评审必须覆盖所有关键主张');
       const findingIds = new Set<string>();
       for (const finding of rawFindings.map(object)) {
+        const allowedEvidence = finding.claim_id !== undefined
+          ? claimEvidence.get(finding.claim_id as string) ?? new Set<string>() : evidenceIds;
         if (!nonempty(finding.id) || findingIds.has(finding.id) || !oneOf(finding.severity, severities) ||
             (finding.claim_id !== undefined && !claimIds.has(finding.claim_id)) || !nonempty(finding.problem) ||
-            !refs(finding.evidence_refs, evidenceIds) ||
+            !refs(finding.evidence_refs, allowedEvidence) ||
             (finding.claim_id !== undefined && finding.severity !== 'minor'
               && !(finding.evidence_refs as unknown[]).length)) {
-          throw new Error('发现缺少唯一 ID、问题理由或有效证据定位');
+          throw new Error('发现缺少唯一 ID、问题理由或属于该主张的有效证据定位');
         }
         findingIds.add(finding.id);
       }
@@ -400,7 +440,7 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
       }
       const prompt = transcript(row, 'prompt');
       const response = transcript(row, 'response');
-      const content = sha256(JSON.stringify([summary.trim(), claim_assessments, rawFindings, recommendation]));
+      const content = sha256(JSON.stringify([summary.trim(), claim_assessments, review_matrix, rawFindings, recommendation]));
       if (contents.has(content)) warnings.push(`${doc.name} 的评审内容重复，请核对是否经各自判断`);
       contents.add(content);
       reviewers.add(reviewer);
@@ -423,8 +463,14 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
     const processed = new Set<string>();
     for (const item of Array.isArray(chair.findings) ? chair.findings.map(object) : []) {
       const key = findingKey(item);
-      if (!findings.has(key) || processed.has(key) || !oneOf(item.status, ['resolved', 'open']) || !nonempty(item.resolution)) {
+      const target = findings.get(key);
+      if (!target || processed.has(key) || !oneOf(item.status, ['resolved', 'open']) || !nonempty(item.resolution)) {
         errors.push('chair.json 的发现处理记录引用有误，或缺少结论理由');
+        continue;
+      }
+      if (item.status === 'resolved' && target.severity !== 'minor'
+        && !hasClosureBasis(item, target, claimEvidence, evidenceIds)) {
+        errors.push('chair.json 关闭实质发现必须给出属于该主张的证据、设计位置、反例或可复核边界');
         continue;
       }
       processed.add(key);
@@ -433,10 +479,11 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
     }
     const adjudicatedClaims = new Set<unknown>();
     for (const item of Array.isArray(chair.claim_resolutions) ? chair.claim_resolutions.map(object) : []) {
+      const allowedEvidence = claimEvidence.get(item.claim_id as string) ?? new Set<string>();
       if (!claimIds.has(item.claim_id) || adjudicatedClaims.has(item.claim_id) || !oneOf(item.status, ['resolved', 'limited', 'open']) ||
-          !nonempty(item.rationale) || !refs(item.evidence_refs, evidenceIds) ||
+          !nonempty(item.rationale) || !refs(item.evidence_refs, allowedEvidence) ||
           (item.status === 'resolved' && !(item.evidence_refs as string[]).length)) {
-        errors.push('chair.json 的关键主张处理记录有误，或缺少有效理由和证据');
+        errors.push('chair.json 的关键主张处理记录有误，或缺少属于该主张的有效理由和证据');
         continue;
       }
       adjudicatedClaims.add(item.claim_id);

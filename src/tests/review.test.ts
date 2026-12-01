@@ -20,6 +20,18 @@ function fixture(t: { after: (callback: () => void) => void }) {
     content_type: 'text/plain', method: 'import',
   }).source;
   const ledger = new Ledger(paths.ledger);
+  const reviewMatrix = [
+    { dimension: 'problem', judgment: 'adequate', rationale: '问题边界清楚。' },
+    { dimension: 'novelty', judgment: 'partial', rationale: '与已有工作的差异需要继续核对。' },
+    { dimension: 'method', judgment: 'adequate', rationale: '方法与目标一致。' },
+    { dimension: 'data', judgment: 'partial', rationale: '数据范围有限。' },
+    { dimension: 'baseline', judgment: 'adequate', rationale: '基线可比。' },
+    { dimension: 'metrics', judgment: 'adequate', rationale: '指标对应目标。' },
+    { dimension: 'analysis', judgment: 'partial', rationale: '分析未覆盖全部条件。' },
+    { dimension: 'feasibility', judgment: 'adequate', rationale: '资源与时间可支撑。' },
+    { dimension: 'alternatives', judgment: 'inadequate', rationale: '未比较更简单的替代方案。' },
+    { dimension: 'falsification', judgment: 'adequate', rationale: '证伪条件可观察。' },
+  ];
   function batch(text = 'Original claim', authorFamily: string | null = 'anthropic') {
     const design = Buffer.from(JSON.stringify({
       claims: [{ id: 'C1', text, author: 'Author', ...(authorFamily ? { author_model_family: authorFamily } : {}), load_bearing: true,
@@ -37,6 +49,7 @@ function fixture(t: { after: (callback: () => void) => void }) {
         model_family: id === 'first' ? 'anthropic' : 'openai', information_isolation: 'cold',
         summary: 'The source supports the bounded design claim.', recommendation: 'approve', created_at: new Date().toISOString(),
         claim_assessments: [{ claim_id: 'C1', judgment: 'supported', rationale: 'The source describes this setup.', evidence_refs: ['E1'] }],
+        review_matrix: reviewMatrix,
         findings: [], ...extra,
       });
     }
@@ -85,6 +98,18 @@ test('does not report external review when the author model family is unknown', 
   assert.equal(validation.author_family_unknown, true);
 });
 
+test('rejects evidence outside the claim and an incomplete review matrix', t => {
+  const { paths, batch } = fixture(t);
+  const { state, review } = batch();
+  review('first', {
+    claim_assessments: [{ claim_id: 'C1', judgment: 'supported', rationale: 'Out of scope.', evidence_refs: ['E9'] }],
+  });
+  review('second', { review_matrix: [] });
+  const errors = validateReviews(paths, state).errors.join(' ');
+  assert.match(errors, /属于该主张/);
+  assert.match(errors, /全部十个维度/);
+});
+
 test('rejects a claim-specific major finding without evidence refs', t => {
   const { paths, batch } = fixture(t);
   const { state, review } = batch();
@@ -127,7 +152,8 @@ test('requires real dispositions across rounds and preserves upstream synthesis 
   assert.match(initial.errors.join(' '), /未处理的 major/);
   assert.match(initial.errors.join(' '), /关键主张 C1 仍需核实/);
   const finding = { review_batch: first.state.review_batch, design_hash: first.state.design_hash,
-    reviewer_id: 'first', finding_id: 'R1', status: 'resolved', resolution: 'C1 now covers the documented setup.' };
+    reviewer_id: 'first', finding_id: 'R1', status: 'resolved', resolution: 'C1 now covers the documented setup.',
+    design_refs: ['claims/C1/scope'] };
   writeJson(path.join(second.directory, '10_chair.json'), [{ proposal_id: 'original', summary: { disagreements: ['C1 scope'] } }]);
   second.chair({
     findings: [finding],

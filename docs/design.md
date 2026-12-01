@@ -229,7 +229,14 @@ claims:
       scope: E2 只描述 Claude Code 的 PreToolUse，没有外推到 Codex 或 DSH。
       temporality: E2 是 2026 年 11 月的文档状态，没有写成长期有效。
       numeric: E3 的退出码 2 是精确数值，没有区间，因此 numeric 轴标为 exact。
-    falsifier: Claude Code 在未完成研究阶段时放行设计写入，且日志显示适配器收到了该事件。
+    falsifier:
+      observation: Claude Code 在未完成研究阶段时放行设计写入，且日志显示适配器收到了该事件
+      dataset: src/tests 下的钩子回归用例
+      baseline: 未安装 Proposal Guard 的同一组用例
+      metric: 设计写入的拦截次数与放行次数
+      failure_condition: 设计写入未被拦截，或正常写入被误拦
+      timebox: 一个实现批次
+      decision: 出现任一失败条件即回退该设计
     load_bearing: true
 ```
 
@@ -308,7 +315,7 @@ evidence:
           numeric: 2
 ```
 
-`load_bearing` 为真的主张必须至少有一条证据，且必须有 `falsifier`。`load_bearing` 为假的主张可以没有证据，但 `author_force` 与两条 `annotations` 的五个轴都必须为 0，并在 `warrant_by_axis` 中写明它是假设、待验证或背景说明。证据的 `context_window` 必须来自 `sources` 中记录的页面或论文，`context_hash` 与 `fetch_event_id` 一起写入证据账本。设计包规范化后取 SHA-256，得到 `design_hash`，记为 `D<8位>`；证据编号记为 `E<n>`；来源编号记为 `S<n>`。正文中的每个 `D`、`E`、`S` 引用都要能在设计包或账本中找到。
+`load_bearing` 为真的主张必须至少有一条证据，且必须有可执行的 `falsifier`：`observation`、`dataset`、`baseline`、`metric`、`failure_condition`、`timebox`、`decision` 七项齐全。`load_bearing` 为假的主张可以没有证据，但 `author_force` 与两条 `annotations` 的五个轴都必须为 0，并在 `warrant_by_axis` 中写明它是假设、待验证或背景说明。证据的 `context_window` 必须来自 `sources` 中记录的页面或论文，`context_hash` 与 `fetch_event_id` 一起写入证据账本。设计包规范化后取 SHA-256，得到 `design_hash`，记为 `D<8位>`；证据编号记为 `E<n>`；来源编号记为 `S<n>`。正文中的每个 `D`、`E`、`S` 引用都要能在设计包或账本中找到。
 
 设计包校验器检查十二件事：YAML 可解析；`evidence_by_axis`、`axis_quotes` 与 `warrant_by_axis` 的键覆盖五个轴；所有 `evidence_by_axis` 中的证据编号存在；所有 `source_id` 存在且 `fetch_event_id` 能在账本中找到；`axis_quotes` 的 `quote_start` 与 `quote_end` 指向的片段等于 `quote`，且 `quote` 是对应证据 `context_window` 的子串；`context_window` 是快照内容的子串且不超过 2000 字符，`context_hash` 等于 `sha256(context_window)`，`sources[].snapshot_hash` 等于 `sha256(snapshot_path 指向的文件)`，`fetch_event_id` 在账本中的 `output_digest` 等于该 `snapshot_hash`；`load_bearing` 主张有 `falsifier`；每条证据恰好有两条 `labels`，标注者不同，`read_event_id` 能在账本中找到且 `full_read` 为真、读取范围覆盖 `snapshot_bytes`；每条主张恰好有两条 `annotations`，标注者不同且都不是 `author`，`read_event_ids` 覆盖该主张引用的全部证据；同一轴两名标注者的 `force_by_axis` 相差不超过 1 级，超过则返回 `ask`；`artifacts` 的 `depends_on` 不引用不存在的主张或工件；同一条证据最多出现在两个轴中。任何一项失败，状态机停在 `design`，返回具体行号与修复建议。
 
@@ -508,14 +515,16 @@ Windows 路径处理使用 `path.resolve` 与 `pathToFileURL`，命令参数使�
 
 `provider`、`model`、`context_digest` 与 `isolation` 都是评审方自述，门禁无法验证其真实性。R6 能检查字段是否齐全、两个 `context_digest` 是否不同，不能证明两个会话真的隔离。因此 R6 通过只表示“声明层面满足”，报告必须把这一点写成限制；同族评审的存在不改变机制可行性结论，只缩小结论的适用范围。
 
+每份评审还必须填写 `review_matrix`，逐项覆盖 problem、novelty、method、data、baseline、metrics、analysis、feasibility、alternatives、falsification 十个维度，判断取 adequate、partial、inadequate 或 not_applicable，并写明理由；not_applicable 不能省略理由。评审引用证据时，只能引用当前主张在 `evidence_by_axis` 或 `counter_evidence` 中列出的证据；结构性问题必须写设计位置、依赖或反例。关闭非 minor 发现时，chair 要给出属于该主张的证据、设计位置、反例或可复核边界。
+
 裁决规则如下。
 
 | 编号 | 检查 | 通过条件 |
 |---|---|---|
 | R1 | 研究证据 | 至少 1 次 search、1 次带快照的 fetch、1 次 skill；至少 3 条既有工作对照；至少 1 条空白说明 |
-| R2 | 设计包 | YAML 可解析；引用完整；load_bearing 主张有 falsifier；两条标注与两条证据标签齐全 |
+| R2 | 设计包 | YAML 可解析；引用完整；load_bearing 主张有七字段 falsifier；两条标注与两条证据标签齐全 |
 | R3 | 力度校准 | 硬违规为 0；软违规已由用户确认或修复；无法判定的轴已补充证据 |
-| R4 | 证伪条件 | 每条 load_bearing 主张有可观察的 falsifier，且 falsifier 能对应到具体实验或观察 |
+| R4 | 证伪条件 | 每条 load_bearing 主张的 falsifier 写清观察、数据、基线、指标、失败条件、时限和处置方式 |
 | R5 | 反事实审计 | P0、P1、P2 完成；P1 报告 `Δinc`、`Δart`、`Δdel` 的点估计与 bootstrap 区间；P2 完成 20 份简报并记录三宿主事件覆盖；`evidence_responsiveness`、`detection_rate`、`invariance` 与恒定基线按观测值报告，不作为通过门槛 |
 | R6 | 评审独立性 | 两份冷会话评审；`context_digest` 不同；`isolation` 均为 `cold`；提供方是否不同只记录，同族时报告写 `same_family` |
 | R7 | 评审内容 | 没有未解决的致命问题；撞车核对覆盖最近工作；`chair` 的 `must_verify` 已逐条处理 |

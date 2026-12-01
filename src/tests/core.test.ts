@@ -90,7 +90,15 @@ function makeFixture(root: string, activeProposal = proposalId) {
         numeric: quote('E3', 'Claude Code 支持 Stop 事件。'),
       },
       warrant_by_axis: { relation: 'r', modality: 'm', scope: 's', temporality: 't', numeric: 'n' },
-      falsifier: '如果证据中不存在该事件，则主张不成立。',
+      falsifier: {
+        observation: '在 Claude Code 当前版本复测 PreToolUse 事件',
+        dataset: '本仓 src/tests 下的钩子回归用例',
+        baseline: '未安装 Proposal Guard 时的同一组用例',
+        metric: '事件拦截次数与放行次数',
+        failure_condition: '设计写入未被拦截或正常写入被误拦',
+        timebox: '一个实现批次',
+        decision: '出现任一失败条件即回退该设计',
+      },
       load_bearing: true,
       depends_on: [],
     }],
@@ -302,6 +310,18 @@ function submitDesign(root: string, id: string) {
 
 function submitReviews(frozen: { proposal_id: string; review_batch: string; design_hash: string; input_digest: string; review_dir: string }) {
   const { proposal_id, review_batch, design_hash, input_digest, review_dir } = frozen;
+  const reviewMatrix = [
+    { dimension: 'problem', judgment: 'adequate', rationale: '问题边界清楚。' },
+    { dimension: 'novelty', judgment: 'partial', rationale: '与已有工作的差异需要继续核对。' },
+    { dimension: 'method', judgment: 'adequate', rationale: '方法与目标一致。' },
+    { dimension: 'data', judgment: 'partial', rationale: '数据范围有限。' },
+    { dimension: 'baseline', judgment: 'adequate', rationale: '基线可比。' },
+    { dimension: 'metrics', judgment: 'adequate', rationale: '指标对应目标。' },
+    { dimension: 'analysis', judgment: 'partial', rationale: '分析未覆盖全部条件。' },
+    { dimension: 'feasibility', judgment: 'adequate', rationale: '资源与时间可支撑。' },
+    { dimension: 'alternatives', judgment: 'inadequate', rationale: '未比较更简单的替代方案。' },
+    { dimension: 'falsification', judgment: 'adequate', rationale: '证伪条件可观察。' },
+  ];
   for (const number of [1, 2]) {
     fs.writeFileSync(path.join(review_dir, `review-${number}.json`), JSON.stringify({
       version: 2, proposal_id, review_batch, design_hash, input_digest,
@@ -309,6 +329,7 @@ function submitReviews(frozen: { proposal_id: string; review_batch: string; desi
       session_id: `review-session-${number}`, information_isolation: 'cold',
       summary: `评审 ${number} 核对了宿主的原生事件和使用语境`, findings: [], recommendation: 'approve',
       claim_assessments: [{ claim_id: 'C1', judgment: 'supported', rationale: `独立核对 ${number} 的官方事件说明`, evidence_refs: ['E1'] }],
+      review_matrix: reviewMatrix,
       created_at: new Date().toISOString(),
     }));
   }

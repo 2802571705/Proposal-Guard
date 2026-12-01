@@ -35,6 +35,16 @@ export interface ClaimAnnotation {
   force_by_axis: ForceVector;
 }
 
+export interface Falsifier {
+  observation: string;
+  dataset: string;
+  baseline: string;
+  metric: string;
+  failure_condition: string;
+  timebox: string;
+  decision: string;
+}
+
 export interface Claim {
   id: string;
   text: string;
@@ -49,7 +59,7 @@ export interface Claim {
     role: EvidenceRole; warrant: string; conditions?: string; quote?: EvidenceQuote;
   }>>>;
   counter_evidence?: Array<{ evidence_id: string; issue: string; conditions: string }>;
-  falsifier: string | { observation: string; failure_condition: string };
+  falsifier: Falsifier;
   load_bearing: boolean;
   depends_on: string[];
 }
@@ -311,9 +321,9 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
       issues.push(`主张 ${id} 必须声明正文、作者、五轴力度和 load_bearing`);
     }
     const falsifier = object(claim.falsifier);
-    if (claim.load_bearing && !isText(claim.falsifier)
-      && !(isText(falsifier.observation) && isText(falsifier.failure_condition))) {
-      issues.push(`关键主张 ${id} 的 falsifier 必须说明可观察的失败条件`);
+    const falsifierFields = ['observation', 'dataset', 'baseline', 'metric', 'failure_condition', 'timebox', 'decision'] as const;
+    if (claim.load_bearing && !falsifierFields.every((field) => isText(falsifier[field]))) {
+      issues.push(`关键主张 ${id} 的 falsifier 必须说明观察条件、数据、基线、指标、失败条件、时限和处置方式`);
     }
 
     const annotations: ClaimAnnotation[] = [];
@@ -395,7 +405,7 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
           ? Math.min(first, second) : undefined;
       };
       const requiredCeilings = necessary.map(ceilingFor);
-      const supportingCeilings = supporting.map(ceilingFor).filter((value): value is number => value !== undefined);
+      const supportingCeilings = supporting.map(ceilingFor);
       const av = a.force_by_axis[axis];
       const bv = b.force_by_axis[axis];
       const flag = (kind: 'hard' | 'soft', detail: string) => {
@@ -406,21 +416,21 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
         });
       };
 
-      if (requiredCeilings.some((value) => value === undefined) || (supporting.length && !supportingCeilings.length)) {
-        flag('soft', '必要证据或全部独立支持证据的标注力度未知、维度不适用或存在分歧');
+      if (requiredCeilings.some((value) => value === undefined) || supportingCeilings.some((value) => value === undefined)) {
+        flag('soft', '必要证据或任一独立支持证据的标注力度未知、维度不适用或存在分歧');
         continue;
       }
       if (typeof av !== 'number' || typeof bv !== 'number') {
-        if (av !== null || bv !== null || typeof authorLevel === 'number') flag('soft', '主张标注者未就该轴给出一致的可比较等级');
+        if (av !== null || bv !== null) flag('soft', '主张标注者未就该轴给出一致的可比较等级');
         continue;
       }
-      const supportCeiling = supporting.length ? supportingCeilings.reduce((highest, level) => Math.max(highest, level), 0) : 3;
+      const supportCeiling = supporting.length
+        ? (supportingCeilings as number[]).reduce((highest, level) => Math.max(highest, level), 0) : 3;
       const ceiling = requiredCeilings.reduce<number>((lowest, level) => Math.min(lowest, level ?? lowest), supportCeiling);
       if ((av > ceiling && bv > ceiling) || Math.max(av, bv) >= ceiling + 2) {
         flag('hard', `主张标注超过必要证据和独立支持证据的共同约束 ${ceiling}`);
-      } else if ((av > ceiling) !== (bv > ceiling) || Math.abs(av - bv) >= 2
-        || (typeof authorLevel === 'number' && authorLevel > ceiling)) {
-        flag('soft', `主张标注存在分歧或作者力度超过证据约束 ${ceiling}`);
+      } else if ((av > ceiling) !== (bv > ceiling) || Math.abs(av - bv) >= 2) {
+        flag('soft', `主张标注存在分歧或超过证据约束 ${ceiling}`);
       }
     }
     if (claim.counter_evidence !== undefined && !Array.isArray(claim.counter_evidence)) {
