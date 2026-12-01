@@ -1,3 +1,31 @@
+**Let an AI install it.** Copy the prompt below into the current coding agent; it clones, builds, installs for the host and runs the `doctor` self-check.
+
+<details>
+<summary>Expand the AI install prompt (Claude Code / Codex / DeepSeek Harness)</summary>
+
+```text
+Install Proposal Guard on this machine and run its self-check.
+
+Repository: https://github.com/2802571705/Proposal-Guard
+Current host: <Claude Code / Codex / DeepSeek Harness, whichever session this is>
+
+Steps:
+1. Clone the repository into a stable directory (for example ~/tools/Proposal-Guard), not a temporary directory.
+2. Confirm Node.js is 22 or later, then run npm ci and npm run build.
+3. Install for the host:
+   Claude Code: node dist/cli.js install --host claude
+   Codex: node dist/cli.js install --host codex
+   DeepSeek Harness: node dist/cli.js install --host dsh
+   Add --project to write into the current project instead.
+4. Run node dist/cli.js doctor --host all and report each host's configuration writes, registration and blocking result verbatim.
+5. When Codex reports pending trust, list the entries to review and trust under /hooks and wait for my confirmation; after DSH installation, confirm the selected profile's dependencies and bundle were written. Do not touch unrelated configuration.
+6. Report the install directory, host, doctor results and the uninstall command.
+
+Constraints: do not substitute simulated configuration for a real installation; keep the original error output and stop if doctor fails.
+```
+
+</details>
+
 <div align="center">
   <p>
     <img src="assets/proposal-guard-overview.png" alt="Proposal Guard: a cross-host gate for design proposals" width="100%">

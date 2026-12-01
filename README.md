@@ -1,3 +1,31 @@
+**用 AI 自动安装。** 把下面的提示词复制给当前会话的编码智能体，它会完成克隆、构建、宿主安装与 `doctor` 自检。
+
+<details>
+<summary>展开 AI 自动安装提示词（Claude Code / Codex / DeepSeek Harness）</summary>
+
+```text
+请在这台电脑上安装 Proposal Guard，并完成自检。
+
+仓库：https://github.com/2802571705/Proposal-Guard
+当前宿主：<Claude Code / Codex / DeepSeek Harness，按实际会话填写>
+
+步骤：
+1. 把仓库克隆到稳定目录（例如 ~/tools/Proposal-Guard），不要放在临时目录。
+2. 确认 Node.js 版本不低于 22，运行 npm ci 与 npm run build。
+3. 按宿主运行安装命令：
+   Claude Code：node dist/cli.js install --host claude
+   Codex：node dist/cli.js install --host codex
+   DeepSeek Harness：node dist/cli.js install --host dsh
+   需要写进当前项目时，再加 --project。
+4. 运行 node dist/cli.js doctor --host all，把每个宿主的配置写入、注册状态与阻断结果原样报告。
+5. Codex 出现待信任提示时，列出需要在 /hooks 审阅并信任的条目，由我确认；DSH 安装后确认当前 profile 的依赖与 bundle 已写入。不要改动无关配置。
+6. 报告安装目录、宿主、doctor 结果和卸载命令。
+
+约束：不要用模拟配置替代真实安装；doctor 失败时保留原始错误输出并停止。
+```
+
+</details>
+
 <div align="center">
   <p>
     <img src="assets/proposal-guard-overview.png" alt="Proposal Guard：跨宿主事件的提案门禁" width="100%">
