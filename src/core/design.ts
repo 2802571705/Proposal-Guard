@@ -45,6 +45,8 @@ export interface Falsifier {
   decision: string;
 }
 
+export type ClaimCategory = 'load_bearing' | 'background_fact' | 'assumption' | 'design_choice';
+
 export interface Claim {
   id: string;
   text: string;
@@ -52,6 +54,9 @@ export interface Claim {
   author_model_family?: string;
   author_force: ForceVector;
   annotations: ClaimAnnotation[];
+  category?: ClaimCategory;
+  verification?: string;
+  alternatives?: string[];
   evidence_by_axis: Record<Axis, string[]>;
   axis_quotes: Partial<Record<Axis, EvidenceQuote>>;
   warrant_by_axis: Partial<Record<Axis, string>>;
@@ -64,12 +69,22 @@ export interface Claim {
   depends_on: string[];
 }
 
+export interface Artifact {
+  id: string;
+  name: string;
+  purpose: string;
+  kind: string;
+  depends_on: string[];
+  acceptance_criteria: string[];
+  necessity_rationale: string;
+}
+
 export interface DesignPack {
   design: { title: string; version: string; problem: string; method: string; scope: string; non_goals: string[] };
   sources: EvidenceSource[];
   claims: Claim[];
   evidence: Evidence[];
-  artifacts: Array<Record<string, unknown>>;
+  artifacts: Artifact[];
   review_contract: Record<string, unknown>;
 }
 
@@ -320,6 +335,20 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
       || typeof claim.load_bearing !== 'boolean') {
       issues.push(`主张 ${id} 必须声明正文、作者、五轴力度和 load_bearing`);
     }
+    const category = claim.category;
+    if (category !== undefined && !['load_bearing', 'background_fact', 'assumption', 'design_choice'].includes(String(category))) {
+      issues.push(`主张 ${id} 的 category 必须是 load_bearing、background_fact、assumption 或 design_choice`);
+    }
+    if (category === 'load_bearing' && !claim.load_bearing) issues.push(`主张 ${id} 标为 load_bearing 时必须设置 load_bearing: true`);
+    if (claim.load_bearing && category !== undefined && category !== 'load_bearing') {
+      issues.push(`关键主张 ${id} 的 category 必须是 load_bearing`);
+    }
+    if (category === 'background_fact'
+      && Object.values(object(claim.evidence_by_axis)).flatMap((value) => ids(value) ?? []).length === 0) {
+      issues.push(`背景事实 ${id} 必须引用至少一条证据`);
+    }
+    if (category === 'assumption' && !isText(claim.verification)) issues.push(`假设 ${id} 必须写明 verification`);
+    if (category === 'design_choice' && !(ids(claim.alternatives)?.length)) issues.push(`设计选择 ${id} 必须列出 alternatives`);
     const falsifier = object(claim.falsifier);
     const falsifierFields = ['observation', 'dataset', 'baseline', 'metric', 'failure_condition', 'timebox', 'decision'] as const;
     if (claim.load_bearing && !falsifierFields.every((field) => isText(falsifier[field]))) {
@@ -457,8 +486,15 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
       }
     }
   }
+  const loadBearingClaims = new Set([...claims.values()]
+    .filter((claim) => claim.load_bearing === true).map((claim) => String(claim.id)));
   for (const [id, artifact] of artifacts) {
     if (claims.has(id)) issues.push(`工件 ID 与主张重复：${id}`);
+    if (!isText(artifact.name) || !isText(artifact.purpose) || !isText(artifact.kind)
+      || !isText(artifact.necessity_rationale) || !Array.isArray(artifact.acceptance_criteria)
+      || !artifact.acceptance_criteria.length || !artifact.acceptance_criteria.every(isText)) {
+      issues.push(`工件 ${id} 必须声明名称、用途、类型、验收条件和必要性理由`);
+    }
     const dependencies = ids(artifact.depends_on);
     if (!dependencies || dependencies.some((dep) => !claims.has(dep) && !artifacts.has(dep))) {
       issues.push(`工件 ${id} 的依赖必须引用现有主张或工件`);
@@ -469,18 +505,18 @@ function validateDesignBytes(bytes: Buffer, root: string, proposalId?: string): 
   for (const [id] of artifacts) {
     const pending = [id];
     const visited = new Set<string>();
-    let reachesClaim = false;
+    let reachesKeyClaim = false;
     while (pending.length) {
       const current = pending.pop()!;
-      if (claims.has(current)) {
-        reachesClaim = true;
+      if (loadBearingClaims.has(current)) {
+        reachesKeyClaim = true;
         break;
       }
       if (visited.has(current)) continue;
       visited.add(current);
       pending.push(...(graph.get(current) ?? []));
     }
-    if (!reachesClaim) issues.push(`工件 ${id} 必须依赖至少一条主张，说明它服务于哪个设计目标`);
+    if (!reachesKeyClaim) issues.push(`工件 ${id} 必须依赖至少一条关键主张，说明它服务于哪个目标`);
   }
   return result();
 }

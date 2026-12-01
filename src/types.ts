@@ -105,6 +105,11 @@ export interface Verdict {
   checks: Array<{ id: string; passed: boolean; detail: string }>;
   external_family: boolean;
   external_family_unknown?: boolean;
+  independence?: {
+    session_separation: boolean;
+    information_isolation: boolean;
+    model_family_diversity: boolean;
+  };
   created_at: string;
   proposal_id?: string;
   manifest_hash?: string;

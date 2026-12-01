@@ -40,11 +40,12 @@ const instructions = `# 评审说明
 
 - 核对每条关键主张的结论是否确实由证据和 warrant 支撑，说明力度、范围、反例、失效条件和受影响的依赖。注意有没有漏列关键主张或遗漏必要设计范围。
 - 每位评审写一个版本为 2 的 JSON 文件。填入 design.json 中的 proposal_id、review_batch、design_hash、input_digest，以及 reviewer_id、session_id、provider、model、model_family、summary、recommendation（approve / limited / revise / blocked）、created_at。
-- information_isolation 填 cold / shared / unknown，并保留实际身份和模型。会话、隔离和模型家族由提交方声明。
+- information_isolation 填 cold / shared / unknown，并保留实际身份和模型。报告分别列出 session_separation、information_isolation、model_family_diversity；会话唯一性由门禁检查，隔离与模型家族是评审方声明，不合并成“独立评审通过”。
 - claim_assessments 覆盖所有关键主张。每项提供 claim_id、judgment（supported / partially_supported / insufficient / contradicted）、rationale 和 evidence_refs（设计证据 ID）。有过度断言时可提供 revised_wording。
+- 主张可用 category 标注 load_bearing、background_fact、assumption 或 design_choice。关键主张必须完整评审；背景事实要有证据来源；假设要写 verification；设计选择要列出 alternatives。
 - review_matrix 必填，覆盖 problem（问题）、novelty（新意）、method（方法）、data（数据）、baseline（基线）、metrics（指标）、analysis（分析）、feasibility（可行性）、alternatives（替代方案）、falsification（证伪）。每项写 judgment（adequate / partial / inadequate / not_applicable）和 rationale；not_applicable 也要说明理由。
 - findings 每项提供 id、severity（fatal / major / minor / must_verify）、可选 claim_id、problem、evidence_refs。claim_id 上的 fatal、major、must_verify 必须给出至少一条属于该主张的有效证据引用；结构性问题写明设计位置、依赖或反例。请具体说明可核对的问题。复核时保留原始文件，在 chair.json 中追加对发现的处理结论。
-- core_only 要求逐项核对 artifacts 是否服务于关键主张或必要约束。发现额外模块、依赖、范围或防御性测试时写入 findings，并说明它删掉后哪个目标仍然成立。
+- core_only 要求逐项核对 artifacts 是否沿依赖链服务于关键主张。发现额外模块、依赖、范围或防御性测试时写入 findings，并说明它删掉后哪个关键目标仍然成立。
 - 五轴 0-3 的锚点：relation 0 提及或定义、1 描述性、2 相关性、3 因果；modality 0 可能、1 提示、2 显示、3 证明；scope 0 单个案例、1 部分、2 多数、3 全部；temporality 0 明确时间点、1 当前、2 短期、3 长期或无条件；numeric 0 无数值、1 近似、2 精确、3 精确且带区间。等级是工程约定，不表示统计标定。
 - 证据角色：necessary 不可替代，supporting 可替代但任一条力度不明即可质疑，supplementary 只补背景，counter 必须写适用条件。逐轴报告一致与分歧，不合并成单一总分。
 - 可附 prompt_text、response_text 原文，工具会计算 SHA-256。只有摘要时可填 prompt_hash、response_hash，视为声明。相同评审内容会提示核对。
@@ -382,6 +383,7 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
   const history = historicalReviews(paths, frozen);
   const { findings, resolved } = activeFindings(history);
   let limited = false;
+  let allCold = true;
   for (const doc of docs) {
     try {
       const row = readRecord(doc);
@@ -447,6 +449,7 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
       sessions.add(session);
       families.add(family);
       limited ||= recommendation === 'limited' || information_isolation !== 'cold';
+      allCold &&= information_isolation === 'cold';
       for (const id of concerns) unresolvedClaims.add(id);
       for (const finding of currentFindings) findings.set(findingKey(finding), finding);
       summaries.push({ file: doc.name, reviewer_id, session_id, information_isolation, model_family,
@@ -503,9 +506,14 @@ function assessReviews(paths: Paths, state: ReviewState, includeContent = false)
   if (reviewers.size < 2) errors.push('需要至少两份评审，评审者身份和会话必须不同');
   if (!authorFamiliesKnown) warnings.push('设计缺少作者模型家族声明，无法完整比较作者与评审者');
   const external = authorFamiliesKnown && families.size >= 2 && [...families].some(family => !authorFamilies.has(family));
+  const independence = {
+    session_separation: reviewers.size >= 2 && sessions.size >= 2,
+    information_isolation: allCold,
+    model_family_diversity: external,
+  };
   const auditDigest = sha256(JSON.stringify([frozen, reviewsDigest, synthesisDocuments.map(doc => [doc.name, doc.sha256]),
     history.map(item => [item.anchor, item.documents.map(doc => [doc.name, doc.sha256])])]));
-  const validation = { errors, limited, external, author_family_unknown: !authorFamiliesKnown, warnings,
+  const validation = { errors, limited, external, author_family_unknown: !authorFamiliesKnown, independence, warnings,
     reviews_digest: reviewsDigest, audit_digest: auditDigest };
   return { material, evidence, docs, synthesisDocuments, history, summaries, authorFamilies, families, validation,
     findings: [...findings.values()].map(finding => ({ ...finding, status: resolved.has(findingKey(finding)) ? 'resolved' : 'open' })) };

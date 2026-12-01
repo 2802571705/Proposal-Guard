@@ -179,7 +179,7 @@ CLI 提供 `install`、`uninstall`、`doctor`、`start`、`advance`、`audit`、
 
 `claims` 是主张数组，每条包含 `id`、`text`、`author`、`author_force`、`annotations`、`evidence_by_axis`、`axis_quotes`、`warrant_by_axis`、`falsifier`、`load_bearing`、`depends_on`。`author_force` 与 `annotations[].force_by_axis` 的键固定为 `relation`、`modality`、`scope`、`temporality`、`numeric`。`annotations` 必须恰好两条，每条包含 `annotator`、`read_event_ids`、`force_by_axis`；两名标注者不能是 `author`，两条 `read_event_ids` 必须不同，且覆盖该主张在 `evidence_by_axis` 中引用的全部证据。`evidence_by_axis` 每个键对应一组证据编号；`axis_quotes` 每个键对应一个对象，包含 `evidence_id`、`quote`、`quote_start`、`quote_end`；`warrant_by_axis` 写清该轴的证据如何支撑该轴的主张。
 
-`evidence` 是证据数组，每条包含 `id`、`source_id`、`fetch_event_id`、`locator`、`context_window`、`context_hash`、`labels`。`context_window` 是从快照中原样截取的上下文，长度不超过 2000 个字符，必须包含 `axis_quotes` 引用的原句；`context_hash` 是 `context_window` 的 SHA-256，`sources[].snapshot_hash` 是整份快照的 SHA-256，`fetch_event_id` 对应的账本事件带同一个 `output_digest`；校验时三方必须相等。`labels` 必须恰好两条，每条包含 `annotator`、`read_event_id`、`force_by_axis`，标注者不能是该主张的 `author`，`read_event_id` 必须是第 6 节定义的全文读取事件。`artifacts` 是派生工件数组，每条包含 `id`、`path`、`kind`、`depends_on`。`review_contract` 包含 `required_reviews`、`core_only`、`external_family_required`、`valid_acceptance_threshold`、`pre_registration_event_id`。
+`evidence` 是证据数组，每条包含 `id`、`source_id`、`fetch_event_id`、`locator`、`context_window`、`context_hash`、`labels`。`context_window` 是从快照中原样截取的上下文，长度不超过 2000 个字符，必须包含 `axis_quotes` 引用的原句；`context_hash` 是 `context_window` 的 SHA-256，`sources[].snapshot_hash` 是整份快照的 SHA-256，`fetch_event_id` 对应的账本事件带同一个 `output_digest`；校验时三方必须相等。`labels` 必须恰好两条，每条包含 `annotator`、`read_event_id`、`force_by_axis`，标注者不能是该主张的 `author`，`read_event_id` 必须是第 6 节定义的全文读取事件。`artifacts` 是派生工件数组，每条包含 `id`、`name`、`purpose`、`kind`、`depends_on`、`acceptance_criteria`、`necessity_rationale`。`depends_on` 必须经依赖链到达至少一条 `load_bearing: true` 的主张，`acceptance_criteria` 是非空字符串数组。`review_contract` 包含 `required_reviews`、`core_only`、`external_family_required`、`valid_acceptance_threshold`、`pre_registration_event_id`。
 
 一条主张的示例如下。
 
@@ -317,7 +317,7 @@ evidence:
 
 `load_bearing` 为真的主张必须至少有一条证据，且必须有可执行的 `falsifier`：`observation`、`dataset`、`baseline`、`metric`、`failure_condition`、`timebox`、`decision` 七项齐全。`load_bearing` 为假的主张可以没有证据，但 `author_force` 与两条 `annotations` 的五个轴都必须为 0，并在 `warrant_by_axis` 中写明它是假设、待验证或背景说明。证据的 `context_window` 必须来自 `sources` 中记录的页面或论文，`context_hash` 与 `fetch_event_id` 一起写入证据账本。设计包规范化后取 SHA-256，得到 `design_hash`，记为 `D<8位>`；证据编号记为 `E<n>`；来源编号记为 `S<n>`。正文中的每个 `D`、`E`、`S` 引用都要能在设计包或账本中找到。
 
-设计包校验器检查十二件事：YAML 可解析；`evidence_by_axis`、`axis_quotes` 与 `warrant_by_axis` 的键覆盖五个轴；所有 `evidence_by_axis` 中的证据编号存在；所有 `source_id` 存在且 `fetch_event_id` 能在账本中找到；`axis_quotes` 的 `quote_start` 与 `quote_end` 指向的片段等于 `quote`，且 `quote` 是对应证据 `context_window` 的子串；`context_window` 是快照内容的子串且不超过 2000 字符，`context_hash` 等于 `sha256(context_window)`，`sources[].snapshot_hash` 等于 `sha256(snapshot_path 指向的文件)`，`fetch_event_id` 在账本中的 `output_digest` 等于该 `snapshot_hash`；`load_bearing` 主张有 `falsifier`；每条证据恰好有两条 `labels`，标注者不同，`read_event_id` 能在账本中找到且 `full_read` 为真、读取范围覆盖 `snapshot_bytes`；每条主张恰好有两条 `annotations`，标注者不同且都不是 `author`，`read_event_ids` 覆盖该主张引用的全部证据；同一轴两名标注者的 `force_by_axis` 相差不超过 1 级，超过则返回 `ask`；`artifacts` 的 `depends_on` 不引用不存在的主张或工件；同一条证据最多出现在两个轴中。任何一项失败，状态机停在 `design`，返回具体行号与修复建议。
+设计包校验器检查以下各项：YAML 可解析；`evidence_by_axis`、`axis_quotes` 与 `warrant_by_axis` 的键覆盖五个轴；所有 `evidence_by_axis` 中的证据编号存在；所有 `source_id` 存在且 `fetch_event_id` 能在账本中找到；`axis_quotes` 的 `quote_start` 与 `quote_end` 指向的片段等于 `quote`，且 `quote` 是对应证据 `context_window` 的子串；`context_window` 是快照内容的子串且不超过 2000 字符，`context_hash` 等于 `sha256(context_window)`，`sources[].snapshot_hash` 等于 `sha256(snapshot_path 指向的文件)`，`fetch_event_id` 在账本中的 `output_digest` 等于该 `snapshot_hash`；`load_bearing` 主张有 `falsifier`；每条证据恰好有两条 `labels`，标注者不同，`read_event_id` 能在账本中找到且 `full_read` 为真、读取范围覆盖 `snapshot_bytes`；每条主张恰好有两条 `annotations`，标注者不同且都不是 `author`，`read_event_ids` 覆盖该主张引用的全部证据；同一轴两名标注者的 `force_by_axis` 相差不超过 1 级，超过则返回 `ask`；`artifacts` 的每条工件声明名称、用途、类型、验收条件和必要性理由，且经依赖链到达至少一条关键主张；同一条证据最多出现在两个轴中。任何一项失败，状态机停在 `design`，返回具体行号与修复建议。
 
 证据的 `labels` 由两名只读全文的标注者独立填写，标注者不能是先写主张的人。比较器对每个轴取两名标注者给出的证据级别的较小值，作为该轴的证据上限；两名标注者相差 2 级或以上时，该证据在该轴进入 `ask`，不取任何一方。主张的 `author_force` 只作为作者自述保留，不参与违规判定；判定只使用两条 `annotations`。
 
@@ -526,7 +526,7 @@ Windows 路径处理使用 `path.resolve` 与 `pathToFileURL`，命令参数使�
 | R3 | 力度校准 | 硬违规为 0；软违规已由用户确认或修复；无法判定的轴已补充证据 |
 | R4 | 证伪条件 | 每条 load_bearing 主张的 falsifier 写清观察、数据、基线、指标、失败条件、时限和处置方式 |
 | R5 | 反事实审计 | P0、P1、P2 完成；P1 报告 `Δinc`、`Δart`、`Δdel` 的点估计与 bootstrap 区间；P2 完成 20 份简报并记录三宿主事件覆盖；`evidence_responsiveness`、`detection_rate`、`invariance` 与恒定基线按观测值报告，不作为通过门槛 |
-| R6 | 评审独立性 | 两份冷会话评审；`context_digest` 不同；`isolation` 均为 `cold`；提供方是否不同只记录，同族时报告写 `same_family` |
+| R6 | 评审独立性 | `session_separation` 要求两个不同会话；`information_isolation` 与 `model_family_diversity` 分别记录，三项不合并成“独立评审通过” |
 | R7 | 评审内容 | 没有未解决的致命问题；撞车核对覆盖最近工作；`chair` 的 `must_verify` 已逐条处理 |
 | R8 | 依赖失效 | 失败主张的派生工件全部标记 stale；回退收据完整；用户确认恢复点 |
 | R9 | 版本绑定 | `design_hash` 与 `manifest_hash` 一致；最终文件快照与账本一致；审查文件与 `prompt_hash`/`response_hash` 未被修改；当前宿主 `hook_verified` 为真且绑定当前 `session_id`、安装哈希与 24 小时内的探测 |

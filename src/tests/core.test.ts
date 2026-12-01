@@ -122,13 +122,27 @@ test('设计包通过双标注与逐轴校验', () => {
   assert.equal(result.hard_violations.length, 0);
 });
 
-test('工件必须依赖至少一条主张', () => {
-  const root = path.join(scratch, 'artifact-without-claim');
+test('假设必须写明验证方式', () => {
+  const root = path.join(scratch, 'assumption-without-verification');
   fs.rmSync(root, { recursive: true, force: true });
-  const pack = { ...makeFixture(root), artifacts: [{ id: 'A1', depends_on: [] }] };
+  const pack = makeFixture(root);
+  Object.assign(pack.claims[0]!, { category: 'assumption', load_bearing: false });
   const result = validatePack(root, pack);
   assert.equal(result.ok, false);
-  assert.match(result.issues.join('; '), /工件 A1 必须依赖至少一条主张/);
+  assert.match(result.issues.join('; '), /假设 C1 必须写明 verification/);
+});
+
+test('工件必须依赖至少一条关键主张', () => {
+  const root = path.join(scratch, 'artifact-without-claim');
+  fs.rmSync(root, { recursive: true, force: true });
+  const pack = { ...makeFixture(root), artifacts: [{
+    id: 'A1', name: '门禁拦截', purpose: '阻止未评审的设计写入', kind: 'hook',
+    acceptance_criteria: ['未完成评审时拒绝设计写入'], necessity_rationale: '没有它就无法阻止绕过评审的写入',
+    depends_on: [],
+  }] };
+  const result = validatePack(root, pack);
+  assert.equal(result.ok, false);
+  assert.match(result.issues.join('; '), /工件 A1 必须依赖至少一条关键主张/);
 });
 
 test('review_contract 缺少 core_only 时校验失败', () => {
