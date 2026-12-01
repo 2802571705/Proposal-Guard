@@ -484,8 +484,8 @@ function validateUpstreamArtifact(name: string, value: unknown): string[] {
   if (name === '05_reviews.json') {
     entries = structuredRows(value);
     if (!entries.length || entries.some((row) => !isText(row.paper_id) || !Object.keys(object(row.quality)).length
-      || !Array.isArray(row.limitations))) {
-      return ['05_reviews.json 必须逐篇记录正文精读、质量档位和局限'];
+      || !Array.isArray(row.limitations) || (row.page_evidence ?? row.pages ?? row.locator ?? row.evidence) === undefined)) {
+      return ['05_reviews.json 必须逐篇记录正文精读、页码证据、质量档位和局限'];
     }
     return [];
   }
